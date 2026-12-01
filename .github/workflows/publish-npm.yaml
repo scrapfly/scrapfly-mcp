@@ -140,10 +140,20 @@ jobs:
           echo "::error::npm does not serve scrapfly-mcp@$VERSION with mcpName $name"
           exit 1
 
+      # The key is checked and logged in on every run, so a dispatch of a published tag tests it.
       - name: Publish to the MCP Registry
         env:
           MCP_REGISTRY_PRIVATE_KEY: ${{ secrets.MCP_REGISTRY_PRIVATE_KEY }}
         run: |
+          set -o pipefail
+          # The secret is the PEM key file, base64 on one line; mcp-publisher takes the raw Ed25519 key in hex.
+          if ! key=$(printf '%s' "$MCP_REGISTRY_PRIVATE_KEY" | base64 -d | openssl pkey -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n') \
+            || ! [[ "$key" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::MCP_REGISTRY_PRIVATE_KEY is not a base64 Ed25519 PEM key file: set it with make secret-set-file, then make github-secrets-sync"
+            exit 1
+          fi
+          echo "::add-mask::$key"
+          "$RUNNER_TEMP/mcp-publisher" login dns --domain scrapfly.io --private-key "$key"
           name=$(jq -r .name server.json)
           encoded=$(jq -rn --arg name "$name" '$name | @uri')
           status=$(curl -sS -o /dev/null -w '%{http_code}' "https://registry.modelcontextprotocol.io/v0/servers/$encoded/versions/$VERSION")
@@ -155,8 +165,4 @@ jobs:
             echo "::error::the MCP Registry answered $status for $name $VERSION"
             exit 1
           fi
-          # The secret is the PEM key file, base64 on one line; mcp-publisher takes the raw Ed25519 key in hex.
-          key=$(printf '%s' "$MCP_REGISTRY_PRIVATE_KEY" | base64 -d | openssl pkey -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n')
-          echo "::add-mask::$key"
-          "$RUNNER_TEMP/mcp-publisher" login dns --domain scrapfly.io --private-key "$key"
           "$RUNNER_TEMP/mcp-publisher" publish
