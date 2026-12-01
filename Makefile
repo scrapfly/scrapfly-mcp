@@ -3,7 +3,6 @@
 # muscle-memory parity.
 
 VERSION ?=
-NEXT_VERSION ?=
 
 .PHONY: init install dev build bump sync-version generate-antibot-schemas generate-docs release test help
 
@@ -45,42 +44,36 @@ sync-version: ## Rewrite server.json + ServerVersion from package.json
 
 bump: ## make bump VERSION=x.y.z — update package.json version, commit, push
 	@if [ -z "$(VERSION)" ]; then echo "Usage: make bump VERSION=x.y.z"; exit 2; fi
-	@# Idempotent: skip `npm version` if package.json already at target — it
-	@# errors "Version not changed" otherwise and aborts `make release`.
+	@# Idempotent: skip `npm version` if package.json is already at the target: it
+	@# errors "Version not changed" otherwise.
 	@current=$$(node -p "require('./package.json').version"); \
 	if [ "$$current" = "$(VERSION)" ]; then \
 		echo "bump: package.json already at $(VERSION), skipping npm version"; \
 	else \
 		npm version $(VERSION) --no-git-tag-version; \
 	fi
-	@# sync-version runs on BOTH branches. The skip branch is the common path
-	@# (a prior bump already advanced package.json) and it is precisely the one
-	@# that used to leave server.json behind.
+	@# sync-version runs on both branches, so server.json and ServerVersion always
+	@# follow package.json.
 	$(MAKE) sync-version
 	@git add package.json server.json pkg/server/server.go; \
 	git diff --cached --quiet || { git commit -m "bump version to $(VERSION)" && git push; }
 
-release: ## make release VERSION=x.y.z NEXT_VERSION=x.y.z+1 — tag + publish to npm
-	@if [ -z "$(VERSION)" ]; then echo "Usage: make release VERSION=x.y.z NEXT_VERSION=x.y.z+1"; exit 2; fi
-	@if [ -z "$(NEXT_VERSION)" ]; then echo "Usage: make release VERSION=x.y.z NEXT_VERSION=x.y.z+1"; exit 2; fi
-	git branch | grep \* | cut -d ' ' -f2 | grep main || exit 1
-	git pull origin main
-	$(MAKE) test
-	$(MAKE) build
-	@# Idempotent: skip `npm version` if package.json already at target (the
-	@# previous `make bump` may have already advanced it). Plain `npm version`
-	@# errors "Version not changed" and aborts the whole release otherwise.
-	@current=$$(node -p "require('./package.json').version"); \
-	if [ "$$current" = "$(VERSION)" ]; then \
-		echo "release: package.json already at $(VERSION), skipping npm version"; \
-	else \
-		npm version $(VERSION) --no-git-tag-version; \
-	fi
-	$(MAKE) sync-version
-	@git add package.json server.json pkg/server/server.go; \
-	git diff --cached --quiet || { git commit -m "Release $(VERSION)" && git push origin main; }
-	git tag -a v$(VERSION) -m "Version $(VERSION)"
-	@# Push ONLY the new tag. `--tags` sweeps up every stale local tag (see
-	@# git-push(1)) and can push non-FF on moving tags like `latest`.
-	git push origin v$(VERSION)
-	$(MAKE) bump VERSION=$(NEXT_VERSION)
+release: ## make release [VERSION=x.y.z] — tag origin/main v<its package.json version> and push the tag: the Release workflow publishes it
+	@# The version is stamped (make bump VERSION=x.y.z) and its CHANGELOG section
+	@# written on main before. This target reads origin/main's files and writes nothing.
+	git fetch origin main --tags
+	@v=$$(git show origin/main:package.json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version"); \
+	if [ -n "$(VERSION)" ] && [ "$(VERSION)" != "$$v" ]; then \
+		echo "release: origin/main's package.json is at $$v, not $(VERSION): make bump VERSION=$(VERSION) and land it on main first"; exit 2; \
+	fi; \
+	if [ "$$(git show origin/main:server.json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version")" != "$$v" ] \
+		|| ! git show origin/main:pkg/server/server.go | grep -q "const ServerVersion = \"$$v\""; then \
+		echo "release: origin/main's server.json or ServerVersion is not $$v: make bump VERSION=$$v and land it on main first"; exit 1; \
+	fi; \
+	if ! git show origin/main:CHANGELOG.md | grep -qx "## $$v"; then \
+		echo "release: origin/main's CHANGELOG.md has no '## $$v' section"; exit 1; \
+	fi; \
+	if git rev-parse -q --verify "refs/tags/v$$v" >/dev/null; then \
+		echo "release: v$$v is tagged already"; exit 1; \
+	fi; \
+	git tag -a "v$$v" -m "Version $$v" origin/main && git push origin "v$$v"

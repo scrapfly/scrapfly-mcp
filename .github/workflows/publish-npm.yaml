@@ -1,23 +1,93 @@
-name: Publish to NPM
+name: Release
 
-# Tag-driven release. The `make release VERSION=x.y.z NEXT_VERSION=x.y.z+1`
-# target (see Makefile) bumps package.json,
-# commits, tags v$VERSION, and pushes. This workflow reacts to the tag push
-# and publishes the tarball to npm. No commits are made by CI.
+# A pushed vX.Y.Z tag releases X.Y.Z: the checks of the Test workflow, the npm
+# package, then the MCP Registry entry. `make release` only pushes the tag. Each
+# publish step skips a version that is already published, so a run can be
+# dispatched again for a tag. The file keeps its name: npm's trusted publisher for
+# scrapfly-mcp is bound to it.
 on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "An existing vX.Y.Z tag to release again"
+        required: true
 
 permissions:
   contents: read
-  id-token: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  MCP_PUBLISHER_VERSION: "1.8.21"
+  MCP_PUBLISHER_SHA256: "ca2e5b24e8fc2718be4bb58ab086b39b7d60c79840c24b2057bc3f36d6ab2a59"
 
 jobs:
-  publish:
+  check:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Check the tag's name
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$TAG is not a vX.Y.Z tag"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v5
+        with:
+          ref: refs/tags/${{ env.TAG }}
+
+      - name: Check that every version stamp is the tag's
+        id: version
+        run: |
+          version="${TAG#v}"
+          fail=0
+          for found in \
+            "package.json=$(jq -r .version package.json)" \
+            "server.json=$(jq -r .version server.json)" \
+            "server.json packages=$(jq -r '[.packages[].version] | unique | join(",")' server.json)" \
+            "ServerVersion=$(sed -nE 's/^const ServerVersion = "([^"]*)"/\1/p' pkg/server/server.go)"; do
+            if [ "${found#*=}" != "$version" ]; then
+              echo "::error::${found%%=*} is ${found#*=}, not $version: stamp it with make bump VERSION=$version on main before tagging"
+              fail=1
+            fi
+          done
+          if ! grep -qx "## $version" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## $version' section"
+            fail=1
+          fi
+          if [ "$fail" != 0 ]; then
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: check
+    uses: ./.github/workflows/test.yml
+    with:
+      ref: ${{ format('refs/tags/{0}', inputs.tag || github.ref_name) }}
+
+  npm:
+    needs: [check, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: refs/tags/${{ env.TAG }}
 
       - uses: actions/setup-node@v4
         with:
@@ -26,29 +96,64 @@ jobs:
 
       # npm OIDC trusted publishing needs npm >= 11.5.1.
       - name: Upgrade npm
-        run: npm install -g npm@latest
+        run: npm install -g npm@11.21.3
 
-      - name: Verify tag matches package.json
-        id: version
+      # No NODE_AUTH_TOKEN: npm authenticates this workflow through OIDC trusted publishing.
+      - name: Publish to npm
         run: |
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
-          PKG_VERSION=$(node -p "require('./package.json').version")
-          echo "tag=$TAG_VERSION" >> "$GITHUB_OUTPUT"
-          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
-            echo "::error::tag v$TAG_VERSION does not match package.json version $PKG_VERSION. Use 'make release VERSION=$TAG_VERSION NEXT_VERSION=…' instead of tagging by hand."
+          if npm view "scrapfly-mcp@$VERSION" version >/dev/null 2>&1; then
+            echo "scrapfly-mcp@$VERSION is already on npm"
+            exit 0
+          fi
+          npm publish --access public
+
+  registry:
+    needs: [check, npm]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The environment holds MCP_REGISTRY_PRIVATE_KEY and admits only v* tags and main.
+    environment: mcp-registry
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: refs/tags/${{ env.TAG }}
+
+      - name: Install mcp-publisher
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/mcp-publisher.tar.gz" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/v${MCP_PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz"
+          echo "${MCP_PUBLISHER_SHA256}  $RUNNER_TEMP/mcp-publisher.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/mcp-publisher.tar.gz" -C "$RUNNER_TEMP" mcp-publisher
+
+      # The registry reads the npm package's mcpName when it publishes the entry.
+      - name: Wait for the npm package
+        run: |
+          name=$(jq -r .name server.json)
+          for _ in $(seq 30); do
+            if [ "$(npm view "scrapfly-mcp@$VERSION" mcpName 2>/dev/null)" = "$name" ]; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::npm does not serve scrapfly-mcp@$VERSION with mcpName $name"
+          exit 1
+
+      - name: Publish to the MCP Registry
+        env:
+          MCP_REGISTRY_PRIVATE_KEY: ${{ secrets.MCP_REGISTRY_PRIVATE_KEY }}
+        run: |
+          name=$(jq -r .name server.json)
+          encoded=$(jq -rn --arg name "$name" '$name | @uri')
+          status=$(curl -sS -o /dev/null -w '%{http_code}' "https://registry.modelcontextprotocol.io/v0/servers/$encoded/versions/$VERSION")
+          if [ "$status" = 200 ]; then
+            echo "$name $VERSION is already in the MCP Registry"
+            exit 0
+          fi
+          if [ "$status" != 404 ]; then
+            echo "::error::the MCP Registry answered $status for $name $VERSION"
             exit 1
           fi
-          echo "Releasing version: $TAG_VERSION"
-
-      - name: Check version not already published
-        run: |
-          if npm view scrapfly-mcp@${{ steps.version.outputs.tag }} version 2>/dev/null; then
-            echo "::error::scrapfly-mcp@${{ steps.version.outputs.tag }} already published to npm. Bump the tag via 'make release VERSION=<next> NEXT_VERSION=<next+1>'."
-            exit 1
-          fi
-
-      # No NODE_AUTH_TOKEN: authentication is OIDC trusted publishing,
-      # configured on npmjs.com for this repo + workflow (same model as
-      # the other Scrapfly SDK repos). Provenance is attached automatically by npm.
-      - name: Publish to NPM
-        run: npm publish --access public
+          "$RUNNER_TEMP/mcp-publisher" login dns --domain scrapfly.io --private-key "$MCP_REGISTRY_PRIVATE_KEY"
+          "$RUNNER_TEMP/mcp-publisher" publish

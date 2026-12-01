@@ -3,6 +3,12 @@ name: Test
 on:
   push:
   pull_request:
+  workflow_call:
+    inputs:
+      ref:
+        description: "The ref to test, the triggering one when empty"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -13,6 +19,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-go@v5
         with:
           go-version: "1.27.0"
