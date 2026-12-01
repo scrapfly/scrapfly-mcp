@@ -74,7 +74,7 @@ apiResponse, err := client.Scrape(&scrapfly.ScrapeConfig{
     RenderJS:        true,                           // headless browser rendering
     WaitForSelector: "div.product",                  // requires RenderJS
     RenderingWait:   5000,                           // ms, requires RenderJS
-    Format:          "markdown",                     // raw | clean_html | json | markdown | text
+    Format:          "markdown",                     // raw | clean_html | json | markdown | axtree | text
 })
 ```
 

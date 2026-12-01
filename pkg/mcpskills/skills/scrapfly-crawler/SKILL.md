@@ -65,7 +65,7 @@ from scrapfly import (
 | `cache` | bool | False | Enable cache layer for crawled pages |
 | `cache_ttl` | int | None | Cache time-to-live in seconds (0-604800) |
 | `cache_clear` | bool | False | Force refresh of cached pages |
-| `content_formats` | list[str] | None | Content formats to extract: `html`, `clean_html`, `markdown`, `text` |
+| `content_formats` | list[str] | None | Content formats to extract: `html`, `clean_html`, `markdown`, `axtree`, `text` |
 | `extraction_rules` | dict | None | Custom extraction rules for structured data |
 | `unblocker` | bool | False | Enable the Unblocker anti-bot bypass with browser rendering. `asp` is the permanently supported deprecated alias; when both are supplied, `asp` wins |
 | `proxy_pool` | str | None | Proxy pool to use (e.g., `public_residential_pool`) |

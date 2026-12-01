@@ -60,7 +60,7 @@ const result = await client.scrape(
         render_js: true,                    // headless browser rendering
         wait_for_selector: 'div.product',   // requires render_js
         rendering_wait: 5000,               // ms, requires render_js
-        format: 'markdown',                 // raw | clean_html | json | markdown | text
+        format: 'markdown',                 // raw | clean_html | json | markdown | axtree | text
     }),
 );
 ```

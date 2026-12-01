@@ -488,3 +488,19 @@ func TestScrapeScenarioUsesRenderingDefaultOrRefuses(t *testing.T) {
 		})
 	}
 }
+
+func TestScrapingToolSchemasExposeAxtreeFormatAndOptions(t *testing.T) {
+	for tool, schema := range scrapingToolSchemas() {
+		formatSchema := schema.Properties["format"]
+		if formatSchema == nil {
+			t.Fatalf("%s missing format schema", tool)
+		}
+		if !slices.Contains(formatSchema.Enum, any(scrapfly.Format("axtree"))) {
+			t.Errorf("%s format enum missing axtree: %v", tool, formatSchema.Enum)
+		}
+		formatOptsSchema := schema.Properties["format_options"]
+		if formatOptsSchema == nil || !strings.Contains(formatOptsSchema.Description, "axtree") {
+			t.Errorf("%s format_options description missing axtree: %v", tool, formatOptsSchema)
+		}
+	}
+}

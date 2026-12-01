@@ -22,8 +22,8 @@ github.com/modelcontextprotocol/go-sdk v1.8.0 h1:KIvahhYqwtbeniWVPs3TcXEA7b8jEtw
 github.com/modelcontextprotocol/go-sdk v1.8.0/go.mod h1:dL7u98E/zjJTGzEq+j30jQ8K2k1mb6LeAH4inEcSGts=
 github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
-github.com/scrapfly/go-scrapfly v1.8.0 h1:vcE2ICb1OqMb+HVFb4stG9cmADSYuKUlbCnbVd390EM=
-github.com/scrapfly/go-scrapfly v1.8.0/go.mod h1:mTOAER9q8AXxyN9YTpPn7n+Fwq2SlIyN+EnNzSlhpVc=
+github.com/scrapfly/go-scrapfly v1.9.1-0.20261201120050-6a3a5bc04443 h1:jMS2q4jVuWgYyEEUxbRqBR43a7Q2BNaFAOOOX+UxQHY=
+github.com/scrapfly/go-scrapfly v1.9.1-0.20261201120050-6a3a5bc04443/go.mod h1:qDqH3ywnE+T4voZje9EGsErbZPBcZ0ub2pGzwQpUvJM=
 github.com/segmentio/asm v1.2.1 h1:DTNbBqs57ioxAD4PrArqftgypG4/qNpXoJx8TVXxPR0=
 github.com/segmentio/asm v1.2.1/go.mod h1:BqMnlJP91P8d+4ibuonYZw9mfnzI9HfxselHZr5aAcs=
 github.com/segmentio/encoding v0.5.4 h1:OW1VRern8Nw6ITAtwSZ7Idrl3MXCFwXHPgqESYfvNt0=

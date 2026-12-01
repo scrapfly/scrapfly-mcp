@@ -67,8 +67,8 @@ client = ScrapflyClient(key=os.environ["SCRAPFLY_API_KEY"])
 | `auto_scroll` | bool | None | Automatically scroll page during rendering for lazy-loaded content (requires `render_js=True`) |
 | `screenshots` | dict | None | Capture screenshots: `{"fullpage": "png"}` or `{"selector": ".element"}` (requires `render_js=True`) |
 | `screenshot_flags` | list[str] | None | Screenshot options: `"load_images"`, `"dark_mode"`, `"block_banners"`, `"high_quality"`, `"print_media_format"` |
-| `format` | str | `"raw"` | Output format: `"raw"`, `"clean_html"`, `"json"`, `"markdown"`, `"text"` |
-| `format_options` | list[str] | None | Format modifiers (markdown only): `"no_images"`, `"no_links"`, `"only_content"` |
+| `format` | str | `"raw"` | Output format: `"raw"`, `"clean_html"`, `"json"`, `"markdown"`, `"axtree"`, `"text"` |
+| `format_options` | list[str] | None | Format modifiers (`markdown`, `axtree`, `text`): `"no_images"`, `"no_links"`, `"only_content"` |
 | `extract` | dict | None | Raw extraction spec to apply on the response (encoded and sent as `extract`) |
 | `extraction_template` | str | None | Name of a saved server-side extraction template |
 | `extraction_ephemeral_template` | dict | None | Inline JSON extraction template used once (`ephemeral:`) |
@@ -144,7 +144,7 @@ result = client.scrape(ScrapeConfig(
 ```python
 result = client.scrape(ScrapeConfig(
     url="https://web-scraping.dev/products",
-    format="markdown", # other supported formats are: json, text, clean_html
+    format="markdown", # other supported formats are: axtree, json, text, clean_html
 ))
 print(result.content)
 ```

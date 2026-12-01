@@ -39,7 +39,7 @@ every `ScrapeConfig` field from the SDK:
   `--rendering-stage`, `--auto-scroll`, `--js-file FILE`, `--js-scenario-file FILE`
 - Anti-bot: `--unblocker` (`--asp` is the deprecated alias and still works),
   `--cost-budget N`, `--proxy-pool`, `--country`, `--geolocation`
-- Format & extraction: `--format markdown|clean_html|text|raw` + `--format-option`;
+- Format & extraction: `--format markdown|axtree|clean_html|text|raw` + `--format-option`;
   `--extraction-prompt`, `--extraction-model`, `--extraction-template`,
   `--extraction-template-file FILE` (ephemeral inline template)
 - Request shape: `--method`, `--header k=v`, `--cookie n=v`, `--body`,

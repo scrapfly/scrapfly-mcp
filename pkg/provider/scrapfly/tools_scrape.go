@@ -16,8 +16,8 @@ import (
 type GetPageToolInput struct {
 	URL             string                    `json:"url" jsonschema:"The URL of the page to retrieve."`
 	Country         string                    `json:"country,omitempty" jsonschema:"Optional: ISO code for proxy geolocation."`
-	Format          scrapfly.Format           `json:"format,omitempty" jsonschema:"For Scraped Content (not data extraction).Format to return the SCRAPED CONTENT in . Example: clean_html,markdown,text,raw"`
-	FormatOptions   []scrapfly.FormatOption   `json:"format_options,omitempty" jsonschema:"if format is either markdown or text, additional options to apply to the format (zero to all of 'no_links','no_images','only_content')"`
+	Format          scrapfly.Format           `json:"format,omitempty" jsonschema:"For Scraped Content (not data extraction).Format to return the SCRAPED CONTENT in . Example: clean_html,markdown,axtree,text,raw"`
+	FormatOptions   []scrapfly.FormatOption   `json:"format_options,omitempty" jsonschema:"if format is markdown, axtree, or text, additional options to apply to the format (zero to all of 'no_links','no_images','only_content')"`
 	ProxyPool       scrapfly.ProxyPool        `json:"proxy_pool,omitempty" jsonschema:"Proxy pool to use (e.g., 'public_residential_pool', default: 'public_datacenter_pool')."`
 	RenderingWait   int                       `json:"rendering_wait,omitempty" jsonschema:"Wait for this number of milliseconds before returning the response."`
 	CapturePage     bool                      `json:"capture_page,omitempty" jsonschema:"If true, capture the page as a screenshot"`
@@ -81,8 +81,8 @@ type ScrapeToolInput struct {
 	WaitForSelector  string                    `json:"wait_for_selector,omitempty" jsonschema:"(Prefer rendering_wait). Wait for this CSS selector to appear in the page when rendering JS."`
 	Lang             []string                  `json:"lang,omitempty" jsonschema:"Language to use for the request."`
 	Cookies          []Cookie                  `json:"cookies,omitempty" jsonschema:"Cookies to send with the request."`
-	Format           scrapfly.Format           `json:"format,omitempty" jsonschema:"For Scraped Content (not data extraction).Format to return the SCRAPED CONTENT in . Example: clean_html,markdown,text,raw"`
-	FormatOptions    []scrapfly.FormatOption   `json:"format_options,omitempty" jsonschema:"if format is either markdown or text, additional options to apply to the format (zero to all of 'no_links','no_images','only_content')"`
+	Format           scrapfly.Format           `json:"format,omitempty" jsonschema:"For Scraped Content (not data extraction).Format to return the SCRAPED CONTENT in . Example: clean_html,markdown,axtree,text,raw"`
+	FormatOptions    []scrapfly.FormatOption   `json:"format_options,omitempty" jsonschema:"if format is markdown, axtree, or text, additional options to apply to the format (zero to all of 'no_links','no_images','only_content')"`
 	JS               string                    `json:"js,omitempty" jsonschema:"JavaScript to execute on the page."`
 	JSScenario       []map[string]interface{}  `json:"js_scenario,omitempty" jsonschema:"JavaScript scenario to execute on the page. Documentation: https://scrapfly.io/docs/scrapfly-js/js-scenario/"`
 	Screenshots      []ScreenshotParams        `json:"screenshots,omitempty" jsonschema:"array of screenshots with target (fullpage, selector). Example: [{ 'name': 'my_screenshot', 'target': 'fullpage' }, { 'name': 'my_screenshot2', 'target': 'selector', 'css_selector': '#price' }]"`

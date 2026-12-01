@@ -320,7 +320,7 @@ func MakeFormatSchema() *jsonschema.Schema {
 		Type:        "string",
 		Enum:        scrapfly.GetAnyEnumFor[scrapfly.Format](),
 		Default:     json.RawMessage(`"markdown"`),
-		Description: "The desired output format for the content. Supports clean_html, markdown, text, and json",
+		Description: "The desired output format for the content. Supports clean_html, markdown, axtree, text, and json",
 	}
 }
 
@@ -335,7 +335,7 @@ func MakeMethodSchema() *jsonschema.Schema {
 func MakeFormatOptionsSchema() *jsonschema.Schema {
 	return &jsonschema.Schema{
 		Type:        "array",
-		Description: "Additional options (only available for markdown and text formats)",
+		Description: "Additional options (available for markdown, axtree, and text formats)",
 		Items: &jsonschema.Schema{
 			Type: "string",
 			Enum: scrapfly.GetAnyEnumFor[scrapfly.FormatOption](),

@@ -185,7 +185,7 @@ components:
     Format:
       name: "format"
       in: "query"
-      description: "The desired output format for the content. Supports ` + "`" + `raw` + "`" + `, ` + "`" + `clean_html` + "`" + `, ` + "`" + `json` + "`" + `, ` + "`" + `markdown` + "`" + `, and ` + "`" + `text` + "`" + `. Options can be appended (e.g., ` + "`" + `markdown:no_links` + "`" + `)."
+      description: "The desired output format for the content. Supports ` + "`" + `raw` + "`" + `, ` + "`" + `clean_html` + "`" + `, ` + "`" + `json` + "`" + `, ` + "`" + `markdown` + "`" + `, ` + "`" + `axtree` + "`" + `, and ` + "`" + `text` + "`" + `. Options can be appended (e.g., ` + "`" + `markdown:no_links` + "`" + `, ` + "`" + `axtree:only_content` + "`" + `)."
       schema: { type: "string", default: "raw", example: "markdown:no_links,no_images" }
       tags: ["Core"]
     Retry:
