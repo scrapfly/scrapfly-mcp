@@ -24,10 +24,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5.1.0
         with:
           path: mcp
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5.1.0
         with:
           repository: scrapfly/skills
           path: skills-source
@@ -55,7 +55,7 @@ jobs:
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v5.6.0
         if: steps.changes.outputs.changed == 'true'
         with:
           go-version: "1.27.0"
