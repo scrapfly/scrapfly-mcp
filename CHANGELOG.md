@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- `npx scrapfly-mcp` runs: the npm package has a `scrapfly-mcp` command that
+  serves the remote server (`https://mcp.scrapfly.io/mcp`) over stdio through
+  `mcp-remote`, so an MCP client installing the npm package from the MCP
+  Registry entry gets a working server. With `SCRAPFLY_API_KEY` set it sends
+  the key as a bearer token, otherwise it signs in with OAuth. The package
+  ships only that command: it held the Go sources, and no executable, before.
+
 ## 1.5.3
 
 - Built on go-scrapfly v1.8.0, up from v1.7.0, which go-scrapfly retracted.

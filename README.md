@@ -25,7 +25,7 @@
 |---|---|
 | **Remote server** | `https://mcp.scrapfly.io/mcp` (streamable HTTP, nothing to install) |
 | **Self-hosted** | Go binary (stdio or `-http`) or the Docker image of this repo, see Self-Hosted below |
-| **stdio-only clients** | `npx mcp-remote https://mcp.scrapfly.io/mcp` |
+| **stdio-only clients** | `npx mcp-remote https://mcp.scrapfly.io/mcp`, or from the release after 1.6.0 `npx -y scrapfly-mcp` (the same remote server over stdio: `SCRAPFLY_API_KEY` for an API key, else OAuth sign-in) |
 | **Authentication** | OAuth2 sign-in on the remote server, or a Scrapfly API key (`SCRAPFLY_API_KEY`, `Authorization: Bearer <key>`) |
 | **Hosted tools** | **65**: web scraping, account, Cloud Browser sessions, page interaction, WebMCP, credential vaults, alerts, monitoring, and documentation search. See the [MCP Cloud tool catalog](https://scrapfly.io/.well-known/mcp.json). |
 

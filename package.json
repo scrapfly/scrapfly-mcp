@@ -13,5 +13,14 @@
     "url": "git+https://github.com/scrapfly/scrapfly-mcp.git"
   },
   "license": "MIT",
-  "author": "scrapfly"
+  "author": "scrapfly",
+  "bin": {
+    "scrapfly-mcp": "npm/scrapfly-mcp.mjs"
+  },
+  "files": [
+    "npm/"
+  ],
+  "dependencies": {
+    "mcp-remote": "0.17.2"
+  }
 }
