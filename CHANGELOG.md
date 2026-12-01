@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.6.1
 
 - `npx scrapfly-mcp` runs: the npm package has a `scrapfly-mcp` command that
   serves the remote server (`https://mcp.scrapfly.io/mcp`) over stdio through
