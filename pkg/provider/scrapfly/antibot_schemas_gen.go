@@ -109,7 +109,7 @@ var antibotToolSchemas = map[string]antibotToolOverride{
 				"verticalOffset": map[string]any{"type": "number", "description": "Vertical slide offset in CSS pixels. Default: 0 (horizontal only)."},
 				"button": map[string]any{"type": "string", "description": "Mouse button: \"left\", \"right\", or \"middle\". Default: \"left\"."},
 				"frameUrl": map[string]any{"type": "string", "description": "Frame URL glob pattern to restrict element search to matching frames. Uses shell-style wildcards (e.g. \"*example.com..."},
-				"overshoot": map[string]any{"type": "boolean", "description": "If true, goes a few pixels past the destination on the X axis, then comes back to it, as a hand dragging past a slide..."},
+				"overshoot": map[string]any{"type": "boolean", "description": "If true, pulls past the destination on the X axis and releases where the overshoot lands without correcting back, as ..."},
 			},
 			"required": []string{"selector"},
 		},

@@ -8,7 +8,8 @@
             "domain": "Accessibility",
             "experimental": true,
             "dependencies": [
-                "DOM"
+                "DOM",
+                "IO"
             ],
             "types": [
                 {
@@ -415,7 +416,7 @@
                 },
                 {
                     "name": "getFullAXTree",
-                    "description": "Fetches the entire accessibility tree for the root Document",
+                    "description": "Fetches the entire accessibility tree for the root Document.\nFails with InvalidParams on an unknown frameId, or ServerError if the target frame\nis not live or its accessibility tree cannot be collected.",
                     "experimental": true,
                     "parameters": [
                         {
@@ -429,6 +430,12 @@
                             "description": "The frame for whose document the AX tree should be retrieved.\nIf omitted, the root frame is used.",
                             "optional": true,
                             "$ref": "Page.FrameId"
+                        },
+                        {
+                            "name": "renderSubFrames",
+                            "description": "When true, traverses visible child frames (including cross-origin frames) and inlines\neach child frame's accessibility tree under its corresponding Iframe node, prefixing\nchild-frame nodeIds per frame to keep all nodeIds unique. At most 64 child frames nested\nat most 8 levels deep are inlined, and the stitched tree is capped at 200000 nodes; any\nchild frame that does not answer within 5 seconds or exceeds per-frame or total size\nlimits is omitted and its Iframe node has no children. The backendDOMNodeId of a node\ninlined from a child frame refers to that frame's document; resolve it in a session\nattached to that frame. Defaults to false (single-frame behavior).",
+                            "optional": true,
+                            "type": "boolean"
                         }
                     ],
                     "returns": [
@@ -438,6 +445,48 @@
                             "items": {
                                 "$ref": "AXNode"
                             }
+                        }
+                    ]
+                },
+                {
+                    "name": "getFullAXTreeIO",
+                    "description": "Same as getFullAXTree, but the serialized UTF-8 accessibility tree is returned as an IO\nstream handle readable with IO.read (not base64-encoded) and released with IO.close.\nFails with InvalidParams on an unknown frameId or unsupported format, or ServerError if\nthe target frame is not live or its accessibility tree cannot be collected or serialized.",
+                    "experimental": true,
+                    "parameters": [
+                        {
+                            "name": "depth",
+                            "description": "The maximum depth at which descendants of the root node should be retrieved.\nIf omitted, the full tree is returned.",
+                            "optional": true,
+                            "type": "integer"
+                        },
+                        {
+                            "name": "frameId",
+                            "description": "The frame for whose document the AX tree should be retrieved.\nIf omitted, the root frame is used.",
+                            "optional": true,
+                            "$ref": "Page.FrameId"
+                        },
+                        {
+                            "name": "renderSubFrames",
+                            "description": "When true, traverses visible child frames (including cross-origin frames) and inlines\neach child frame's accessibility tree under its corresponding Iframe node, prefixing\nchild-frame nodeIds per frame to keep all nodeIds unique. At most 64 child frames nested\nat most 8 levels deep are inlined, and the stitched tree is capped at 200000 nodes; any\nchild frame that does not answer within 5 seconds or exceeds per-frame or total size\nlimits is omitted and its Iframe node has no children. The backendDOMNodeId of a node\ninlined from a child frame refers to that frame's document; resolve it in a session\nattached to that frame. Defaults to false (single-frame behavior).",
+                            "optional": true,
+                            "type": "boolean"
+                        },
+                        {
+                            "name": "format",
+                            "description": "Output serialization format: \"json\" (default, UTF-8 JSON array of AXNode objects)\nor \"yaml\" (indented accessibility tree text).",
+                            "optional": true,
+                            "type": "string",
+                            "enum": [
+                                "json",
+                                "yaml"
+                            ]
+                        }
+                    ],
+                    "returns": [
+                        {
+                            "name": "stream",
+                            "description": "Handle of the IO stream; read UTF-8 chunks with IO.read and release with IO.close.",
+                            "$ref": "IO.StreamHandle"
                         }
                     ]
                 },
@@ -1125,7 +1174,7 @@
                         },
                         {
                             "name": "overshoot",
-                            "description": "If true, goes a few pixels past the destination on the X axis, then\ncomes back to it, as a hand dragging past a slider's end. Default: false.",
+                            "description": "If true, pulls past the destination on the X axis and releases where the\novershoot lands without correcting back, as a hand dragging a slider past\nits track end. Default: false.",
                             "optional": true,
                             "type": "boolean"
                         }
@@ -1747,15 +1796,15 @@
                 },
                 {
                     "name": "captchaEnable",
-                    "description": "Enables automatic captcha detection AND solving. While enabled, the\nbrowser emits captchaDetected for each challenge it recognizes on the\npages it loads, then solves it right away, one captcha at a time.\nClients observe progress via the\ncaptchaSolvingStarted / captchaSolved / captchaError events. No-op\nif already enabled. Disable with captchaDisable.\nAfter 20 automatic solve attempts, detection and solving stop for the\nsession and a captchaError says so; calling captchaEnable again turns\nthem back on with a new count."
+                    "description": "Enables automatic captcha detection AND solving. While enabled, the\nbrowser emits captchaDetected for each challenge it recognizes on the\npages it loads, then solves it right away, one captcha at a time.\nClients observe progress via the\ncaptchaSolvingStarted / captchaSolved / captchaError events. No-op\nif already enabled. Disable with captchaDisable.\nCaptchas belong to the page: when several sessions attached to one page\nenable this, the browser still runs one detection, solves each captcha\nonce, and sends the events to every session attached to the page.\nAfter 20 automatic solve attempts, detection and solving stop for the\npage and a captchaError says so; calling captchaEnable again turns\nthem back on with a new count."
                 },
                 {
                     "name": "captchaDisable",
-                    "description": "Disables captcha detection. The session history of detected captchas\n(and their solve/error outcomes) is preserved \u2014 retrieve it with\ngetSolvedCaptchas. A solve under way is stopped. Events already in\nflight (from captchaEnable) may still arrive."
+                    "description": "Disables captcha detection for this session. While another session\nattached to the same page has captcha enabled, detection and a solve\nunder way go on for it; otherwise a solve under way is stopped. The\npage's history of detected captchas (and their solve/error outcomes) is\npreserved \u2014 retrieve it with getSolvedCaptchas. Events already in flight\n(from captchaEnable) may still arrive."
                 },
                 {
                     "name": "getSolvedCaptchas",
-                    "description": "Returns the full list of captchas seen this session, including ones\nthat failed and ones still pending. Kept after captchaDisable, so it\ncan still be read before the session ends.",
+                    "description": "Returns the full list of captchas seen on this page, whichever session\nattached to it enabled their detection, including ones that failed and\nones still pending. Kept after captchaDisable and after the session that\nenabled detection detaches, for as long as the page is open.",
                     "returns": [
                         {
                             "name": "records",
@@ -1768,7 +1817,7 @@
                 },
                 {
                     "name": "solveCaptcha",
-                    "description": "Requests the browser to solve a previously detected captcha. Needs\ncaptchaEnable first. Refused for an unknown detectionId, one already\nsolved or failed, and while another solve is in progress. Answers once\nthe solve ends, with the outcome captchaSolved carries, or fails with\nthe reason captchaError carries.\n\nA captcha that cannot be solved at the moment ends in captchaError.\nWithout detectionId, a funcaptcha detection whose challenge Arkose has\nnot shown is skipped: a pass without a challenge resolves it on its own.\n\nA datadome detection always ends in captchaError (see CaptchaType).",
+                    "description": "Requests the browser to solve a previously detected captcha. Needs\ncaptchaEnable first, on this session. The detectionId may come from a\ncaptchaDetected event of any session attached to the page. Refused for\nan unknown detectionId, one already\nsolved or failed, and while another solve is in progress. Answers once\nthe solve ends, with the outcome captchaSolved carries, or fails with\nthe reason captchaError carries. If the session running the solve\ndisables Antibot or detaches while another session of the page has\ncaptcha enabled, this call fails with \"captcha solving was disabled\", no\ncaptchaError is sent, and the captcha is solved again, with a new\ncaptchaSolvingStarted for the same detectionId.\n\nA captcha that cannot be solved at the moment ends in captchaError.\nWithout detectionId, a funcaptcha detection whose challenge Arkose has\nnot shown is skipped: a pass without a challenge resolves it on its own.\n\nA datadome detection always ends in captchaError (see CaptchaType).",
                     "parameters": [
                         {
                             "name": "detectionId",
@@ -1805,7 +1854,7 @@
                 },
                 {
                     "name": "disable",
-                    "description": "Disables the Antibot domain."
+                    "description": "Disables the Antibot domain. Captcha detection stops for this session as\nwith captchaDisable; call captchaEnable again to resume it. A captcha\nsolve this session was running starts again for another session attached\nto the page that has captcha enabled, if any; otherwise it stops."
                 }
             ],
             "events": [
@@ -26144,7 +26193,7 @@
                 },
                 {
                     "name": "fetch",
-                    "description": "Makes an HTTP request from the browser, outside the page, with the page's\ncookies and network settings. The request is sent in the fetch API's default\nmode: Sec-Fetch-Mode cors, a fetch()'s priority, and Origin where a cors\nfetch() of the page sends it, on the request and on each redirect hop. It\ncarries Accept */* and the client hints the page's document sends to the URL\nunless headers or Network.setExtraHTTPHeaders give them. Like the page's own\nrequests, it carries the headers Network.setExtraHTTPHeaders gave the page's\nsessions, the User-Agent and Accept-Language the page's requests take from\nEmulation.setUserAgentOverride, and, to Google's hosts, the headers Chrome\nadds to a page's requests there. Unlike the page's own fetch(), no CORS\npreflight is sent, and the response is returned whatever its CORS or\nCross-Origin-Resource-Policy headers say. An http(s) request waits for the\npage to name its client hints. If the page navigates before the request is\nsent, the command fails with \"The page navigated before the request was\nsent\". If the page cannot answer (it crashed, is frozen or shows a dialog)\nor has not answered within 5 seconds, the request's only client hints are\nSec-CH-UA, Sec-CH-UA-Mobile and Sec-CH-UA-Platform, where the page's\npermissions policy allows them. On iPhone and iPad the request carries no\nclient hint, not even one headers or Network.setExtraHTTPHeaders give, as\nChrome for iOS sends none. Calls a session makes at once each run to\ntheir own answer, up to 16 unanswered at a time: a call past that fails with\n\"Too many Page.fetch calls in flight\". A call whose response has not fully\narrived 150 seconds after its request left ends there: with statusCode 0\nwhen no response came, else with the response's status and headers and no\ncontent. The browser holds the responses of a session's unanswered calls up\nto 64 MiB in all: a call whose response would pass that fails with \"The\nPage.fetch responses in flight exceed 64 MiB\". Follows redirects by default\nand returns the full redirect chain alongside the final response. The\nrequest is keyed as the document's own requests are (its top-level site and\nits frame): it carries the cookies a site partitioned under them, and it\nshares the document's connections. A call made before the frame's document\ncommits is keyed on its own URL.",
+                    "description": "Makes an HTTP request from the browser, outside the page, with the page's\ncookies and network settings. The request is sent in the fetch API's default\nmode: Sec-Fetch-Mode cors, a fetch()'s priority, and Origin where a cors\nfetch() of the page sends it, on the request and on each redirect hop. It\ncarries Accept */* and the client hints the page's document sends to the URL\nunless headers or Network.setExtraHTTPHeaders give them. Like the page's own\nrequests, it carries the headers Network.setExtraHTTPHeaders gave the page's\nsessions, the User-Agent and Accept-Language the page's requests take from\nEmulation.setUserAgentOverride, and, to Google's hosts, the headers Chrome\nadds to a page's requests there. Unlike the page's own fetch(), no CORS\npreflight is sent, and the response is returned whatever its CORS or\nCross-Origin-Resource-Policy headers say. An http(s) request waits for the\npage to name its client hints. If the page navigates before the request is\nsent, the command fails with \"The page navigated before the request was\nsent\". If the page cannot answer (it crashed, is frozen or shows a dialog)\nor has not answered within 5 seconds, the request's only client hints are\nSec-CH-UA, Sec-CH-UA-Mobile and Sec-CH-UA-Platform, where the page's\npermissions policy allows them. On iPhone and iPad the request carries no\nclient hint, not even one headers or Network.setExtraHTTPHeaders give, as\nChrome for iOS sends none. Calls a session makes at once each run to\ntheir own answer, up to 16 unanswered at a time: a call past that fails with\n\"Too many Page.fetch calls in flight\". A call whose response has not fully\narrived 150 seconds after its request left ends there: with statusCode 0\nwhen no response came, else with the response's status and headers and no\ncontent. The browser holds the responses of a session's unanswered calls up\nto 64 MiB in all: a call whose response would pass that fails with \"The\nPage.fetch responses in flight exceed 64 MiB\". Follows redirects by default\nand returns the full redirect chain alongside the final response. The\nrequest is keyed as the document's own requests are (its top-level site and\nits frame): it carries the cookies a site partitioned under them, and it\nshares the document's connections. A call made before the frame's document\ncommits is keyed on its own URL. With inPage, the page makes the request\ninstead, as its own fetch() (see inPage).",
                     "experimental": true,
                     "parameters": [
                         {
@@ -26198,6 +26247,12 @@
                             "description": "The referrer policy applied to referrer, here and on each redirect: the page's referrer policy when not given.",
                             "optional": true,
                             "$ref": "ReferrerPolicy"
+                        },
+                        {
+                            "name": "inPage",
+                            "description": "When true, the page makes the request itself, and what this command says of the request the browser makes (its\nheaders, client hints, CORS, cookies and connections) does not apply. The browser calls the fetch function the\npage's scripts reach, window.fetch as the page left it, from a script of the frame's document, as the page's own\ncode calls it. It passes url and a RequestInit that holds the parameters given here, and only those: method,\nheaders, body, credentials, referrer, referrerPolicy, and redirect (\"follow\" or \"manual\") for followRedirects.\nThe request is the page's fetch(), so the Fetch API's rules apply to it: CORS and its preflight, and the\nsame-origin credentials when credentials is not given. It goes through Fetch interception and the HTTP cache,\nand Network events report it. A header a page's fetch() may not set (Cookie, Origin, Referer, a Sec- or Proxy-\nheader, the other forbidden request headers) is left out. The headers object the page receives lists the names\nin sorted order. The answer is the Response the page's fetch() resolves with: its status, its MIME type, its URL\nand its content; a content over 50 MB fails the call. Its responseHeaders are all the headers the browser gave\nthe page, whatever the CORS headers say, except Set-Cookie, Set-Cookie2 and Clear-Site-Data, which never reach a\npage. The cookies they set are in the cookie jar. redirectChain is absent. A redirect that is not followed\nanswers its status and headers, as without inPage. When the page's code has already read the Response's body,\nor the body fails before it has fully arrived, the answer has the status and headers and no content. The call\nfails when the frame has no committed document that can run script now (it crashed, is frozen, shows a dialog,\nor has script disabled), when the page's fetch() throws or is rejected (a network error or a CORS refusal; the\nerror names the rejection), when it resolves with anything but a Response, when the frame's document changes\nbefore the call is answered, and when the page's frame or its renderer goes away during the call (\"The page\nwent away before the call was answered\"). A response that CORS refuses is not paused at Fetch interception's\nresponse stage; Network.responseReceivedExtraInfo reports its status and headers. The 150 seconds run from the\ncall. Default: false.",
+                            "optional": true,
+                            "type": "boolean"
                         }
                     ],
                     "returns": [
