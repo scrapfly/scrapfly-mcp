@@ -313,15 +313,21 @@ func (t *countingTransport) RoundTrip(*http.Request) (*http.Response, error) {
 	return nil, errors.New("no network in tests")
 }
 
-func testProvider(t *testing.T) (*ScrapflyToolProvider, *countingTransport) {
+// providerOn returns a tool provider whose client sends every request to transport.
+func providerOn(t *testing.T, transport http.RoundTripper) *ScrapflyToolProvider {
 	t.Helper()
 	client, err := scrapfly.New("test-key")
 	if err != nil {
 		t.Fatalf("scrapfly.New: %v", err)
 	}
-	transport := &countingTransport{}
 	client.SetHTTPClient(&http.Client{Transport: transport})
-	return NewScrapflyToolProvider(client, GetDefaultScrapflyClient, log.New(io.Discard, "", 0)), transport
+	return NewScrapflyToolProvider(client, GetDefaultScrapflyClient, log.New(io.Discard, "", 0))
+}
+
+func testProvider(t *testing.T) (*ScrapflyToolProvider, *countingTransport) {
+	t.Helper()
+	transport := &countingTransport{}
+	return providerOn(t, transport), transport
 }
 
 // A schema check alone would still pass if the runtime gate came back, so
@@ -342,18 +348,6 @@ func TestScrapingHandlersRunWithoutAttestation(t *testing.T) {
 	})
 }
 
-// cannedTransport answers every request with one 200 scrape API body.
-type cannedTransport struct{ body string }
-
-func (t cannedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	return &http.Response{
-		StatusCode: http.StatusOK,
-		Header:     http.Header{"Content-Type": []string{"application/json"}},
-		Body:       io.NopCloser(strings.NewReader(t.body)),
-		Request:    req,
-	}, nil
-}
-
 const billedScrapeBody = `{
 	"uuid": "00000000-0000-0000-0000-000000000000",
 	"config": {"url": "https://web-scraping.dev"},
@@ -369,12 +363,7 @@ const billedScrapeBody = `{
 // cost also has to survive output schema validation and land in
 // structuredContent, which is what clients read.
 func TestScrapingToolsReportAPICost(t *testing.T) {
-	client, err := scrapfly.New("test-key")
-	if err != nil {
-		t.Fatalf("scrapfly.New: %v", err)
-	}
-	client.SetHTTPClient(&http.Client{Transport: cannedTransport{body: billedScrapeBody}})
-	set := staticTools(NewScrapflyToolProvider(client, GetDefaultScrapflyClient, log.New(io.Discard, "", 0)))
+	set, _ := recordedScrapingTools(t)
 
 	for _, name := range []string{"web_scrape", "web_get_page"} {
 		t.Run(name, func(t *testing.T) {
@@ -413,6 +402,39 @@ func TestScrapingToolsReportAPICost(t *testing.T) {
 	}
 }
 
+// The SDK adds a text/plain content type to a body only when the caller names
+// none, whatever the case of the name.
+func TestWebScrapeSendsTheContentTypeTheCallerNames(t *testing.T) {
+	set, transport := recordedScrapingTools(t)
+
+	res, err := set["web_scrape"].Handler(context.Background(), &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{
+		Name:      "web_scrape",
+		Arguments: json.RawMessage(`{"url":"https://web-scraping.dev","method":"POST","body":"{\"q\":\"x\"}","headers":{"Content-Type":"application/json"}}`),
+	}})
+
+	if err != nil {
+		t.Fatalf("handler: %v", err)
+	}
+	if res.IsError {
+		t.Fatalf("tool error: %v", res.Content)
+	}
+	if len(transport.queries) != 1 {
+		t.Fatalf("%d requests sent, want 1", len(transport.queries))
+	}
+	var contentTypes []string
+	for key, values := range transport.queries[0] {
+		if strings.EqualFold(key, "headers[content-type]") {
+			contentTypes = append(contentTypes, values...)
+		}
+	}
+	if !slices.Equal(contentTypes, []string{"application/json"}) {
+		t.Errorf("content types sent = %q, want only application/json", contentTypes)
+	}
+	if transport.bodies[0] != `{"q":"x"}` {
+		t.Errorf("body sent = %q, want the caller's", transport.bodies[0])
+	}
+}
+
 func assertReachedUpstream(t *testing.T, res *mcp.CallToolResult, transport *countingTransport) {
 	t.Helper()
 	if res != nil {
@@ -445,14 +467,8 @@ func TestScrapeScenarioUsesRenderingDefaultOrRefuses(t *testing.T) {
 		{name: "no scenario without rendering", args: `,"render_js":false`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			client, err := scrapfly.New("test-key")
-			if err != nil {
-				t.Fatal(err)
-			}
-			transport := &recordingTransport{}
-			client.SetHTTPClient(&http.Client{Transport: transport})
-			provider := NewScrapflyToolProvider(client, GetDefaultScrapflyClient, log.New(io.Discard, "", 0))
-			result, err := staticTools(provider)["web_scrape"].Handler(t.Context(), &mcp.CallToolRequest{
+			set, transport := recordedScrapingTools(t)
+			result, err := set["web_scrape"].Handler(t.Context(), &mcp.CallToolRequest{
 				Params: &mcp.CallToolParamsRaw{
 					Name:      "web_scrape",
 					Arguments: json.RawMessage(`{"url":"https://web-scraping.dev/products"` + tc.args + `}`),

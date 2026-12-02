@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -17,6 +16,7 @@ import (
 	scrapfly "github.com/scrapfly/go-scrapfly"
 	"github.com/scrapfly/scrapfly-mcp/pkg/provider/scrapfly/resources"
 	"github.com/scrapfly/scrapfly-mcp/pkg/provider/scrapfly/schemas"
+	"github.com/scrapfly/scrapfly-mcp/pkg/tools"
 )
 
 var (
@@ -162,15 +162,25 @@ func TestGetPageKeepsTheUnblockerWithoutANewPool(t *testing.T) {
 }
 
 // recordingTransport answers every request with one 200 scrape body and keeps
-// the query each one carried.
+// the query and the body each one carried.
 type recordingTransport struct {
 	mu      sync.Mutex
 	queries []url.Values
+	bodies  []string
 }
 
 func (t *recordingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	var body []byte
+	if req.Body != nil {
+		defer req.Body.Close()
+		var err error
+		if body, err = io.ReadAll(req.Body); err != nil {
+			return nil, err
+		}
+	}
 	t.mu.Lock()
 	t.queries = append(t.queries, req.URL.Query())
+	t.bodies = append(t.bodies, string(body))
 	t.mu.Unlock()
 	return &http.Response{
 		StatusCode: http.StatusOK,
@@ -178,6 +188,14 @@ func (t *recordingTransport) RoundTrip(req *http.Request) (*http.Response, error
 		Body:       io.NopCloser(strings.NewReader(billedScrapeBody)),
 		Request:    req,
 	}, nil
+}
+
+// recordedScrapingTools returns the registered tools on a client whose requests
+// the returned transport records.
+func recordedScrapingTools(t *testing.T) (tools.HandledToolSet, *recordingTransport) {
+	t.Helper()
+	transport := &recordingTransport{}
+	return staticTools(providerOn(t, transport)), transport
 }
 
 // Through the registered handler, so schema validation and defaults run as
@@ -197,13 +215,7 @@ func TestScrapingToolsSendTheResolvedPool(t *testing.T) {
 		{"web_get_page", `{"url":"https://web-scraping.dev"}`, "", "true"},
 	} {
 		t.Run(tc.tool+" "+tc.args, func(t *testing.T) {
-			client, err := scrapfly.New("test-key")
-			if err != nil {
-				t.Fatal(err)
-			}
-			transport := &recordingTransport{}
-			client.SetHTTPClient(&http.Client{Transport: transport})
-			set := staticTools(NewScrapflyToolProvider(client, GetDefaultScrapflyClient, log.New(io.Discard, "", 0)))
+			set, transport := recordedScrapingTools(t)
 			res, err := set[tc.tool].Handler(context.Background(), &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{
 				Name:      tc.tool,
 				Arguments: json.RawMessage(tc.args),
@@ -233,13 +245,7 @@ func TestScrapingToolsRejectAPoolTheyDoNotOffer(t *testing.T) {
 	for _, tool := range []string{"web_scrape", "web_get_page"} {
 		for _, pool := range append(slices.Clone(newProxyPools), "nonexistent_pool") {
 			t.Run(tool+" "+pool, func(t *testing.T) {
-				client, err := scrapfly.New("test-key")
-				if err != nil {
-					t.Fatal(err)
-				}
-				transport := &recordingTransport{}
-				client.SetHTTPClient(&http.Client{Transport: transport})
-				set := staticTools(NewScrapflyToolProvider(client, GetDefaultScrapflyClient, log.New(io.Discard, "", 0)))
+				set, transport := recordedScrapingTools(t)
 				res, err := set[tool].Handler(context.Background(), &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{
 					Name:      tool,
 					Arguments: json.RawMessage(`{"url":"https://web-scraping.dev","proxy_pool":"` + pool + `"}`),
