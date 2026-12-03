@@ -1617,7 +1617,7 @@
                 },
                 {
                     "name": "getMousePosition",
-                    "description": "Returns the current tracked mouse position in CSS viewport pixels. In a\ntab where no command has moved the mouse yet, the point its first move\nstarts from: where the mouse pointer of the browser's display rests, moved\ninside the viewport when it is outside, or, with no pointer (a headless\nbrowser, or on Android, iPhone and iPad), a point in the middle of the\nviewport.",
+                    "description": "Returns the current tracked mouse position in CSS viewport pixels: the\npage's, whichever session moved it last. In a tab where no command has\nmoved the mouse yet, the point its first move starts from: where the mouse\npointer of the browser's display rests, moved inside the viewport when it\nis outside, or, with no pointer (a headless browser, or on Android, iPhone\nand iPad), a point in the middle of the viewport.",
                     "returns": [
                         {
                             "name": "x",
@@ -1854,7 +1854,7 @@
                 },
                 {
                     "name": "disable",
-                    "description": "Disables the Antibot domain. Captcha detection stops for this session as\nwith captchaDisable; call captchaEnable again to resume it. A captcha\nsolve this session was running starts again for another session attached\nto the page that has captcha enabled, if any; otherwise it stops."
+                    "description": "Disables the Antibot domain. Captcha detection stops for this session as\nwith captchaDisable; call captchaEnable again to resume it. A captcha\nsolve this session was running starts again for another session attached\nto the page that has captcha enabled, if any; otherwise it stops. A pointer\ncommand of this session still moving or holding the mouse ends, failing as\none another command replaced, and a mouse button this session pressed comes\nup; a button another session holds stays down. Detaching the session does\nthe same."
                 }
             ],
             "events": [
@@ -25224,6 +25224,34 @@
                     ]
                 },
                 {
+                    "id": "InlinedFrame",
+                    "description": "Span of an inlined child frame in the HTML returned by getRenderedContent\nor getRenderedContentIO.",
+                    "experimental": true,
+                    "type": "object",
+                    "properties": [
+                        {
+                            "name": "frameUrl",
+                            "description": "Final committed URL of the child frame after redirects.",
+                            "type": "string"
+                        },
+                        {
+                            "name": "securityOrigin",
+                            "description": "Serialized security origin of the child frame (for example,\n\"https://example.com\", or \"null\" for an opaque origin).",
+                            "type": "string"
+                        },
+                        {
+                            "name": "start",
+                            "description": "Start offset of the frame's inlined HTML in the composed content,\ninclusive, counted in Unicode code points.",
+                            "type": "integer"
+                        },
+                        {
+                            "name": "end",
+                            "description": "End offset of the frame's inlined HTML in the composed content,\nexclusive, counted in Unicode code points.",
+                            "type": "integer"
+                        }
+                    ]
+                },
+                {
                     "id": "NavigationResponseEntry",
                     "description": "A single navigation response entry (one per redirect hop or final response).",
                     "experimental": true,
@@ -26119,6 +26147,15 @@
                             "name": "ready",
                             "description": "False when the content was not read from a ready document: the\ndocument was not ready yet (at the timeout, or at once without one),\nits navigation or its load failed (read without `timeout`), the page\ndid not answer in time, or its renderer went away. The content may\nthen be empty or stale and is not the page.",
                             "type": "boolean"
+                        },
+                        {
+                            "name": "inlinedFrames",
+                            "description": "Spans of child frames inlined into the HTML content, in document order.\nNested child frames appear after their parent with spans contained in\nthe parent's span. Present for HTML responses (empty when no child\nframes were inlined); omitted for markdown, text, and binary responses.",
+                            "optional": true,
+                            "type": "array",
+                            "items": {
+                                "$ref": "InlinedFrame"
+                            }
                         }
                     ]
                 },
@@ -26161,6 +26198,15 @@
                             "name": "ready",
                             "description": "False when the content was not read from a ready document: the\ndocument was not ready yet (at the timeout, or at once without one),\nits navigation or its load failed (read without `timeout`), the page\ndid not answer in time, or its renderer went away. The stream may\nthen be empty or stale and is not the page.",
                             "type": "boolean"
+                        },
+                        {
+                            "name": "inlinedFrames",
+                            "description": "Spans of child frames inlined into the streamed HTML content, in\ndocument order. Nested child frames appear after their parent with\nspans contained in the parent's span. Present for HTML responses\n(empty when no child frames were inlined); omitted for markdown, text,\nand binary responses.",
+                            "optional": true,
+                            "type": "array",
+                            "items": {
+                                "$ref": "InlinedFrame"
+                            }
                         }
                     ]
                 },

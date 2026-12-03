@@ -201,7 +201,7 @@ var antibotToolSchemas = map[string]antibotToolOverride{
 		},
 	},
 	"getMousePosition": {
-		description: "Returns the current tracked mouse position in CSS viewport pixels. In a tab where no command has moved the mouse yet, the point its first move starts from: where the mouse pointer of the browser's ...",
+		description: "Returns the current tracked mouse position in CSS viewport pixels: the page's, whichever session moved it last. In a tab where no command has moved the mouse yet, the point its first move starts fr...",
 		schema: map[string]any{"type": "object", "properties": map[string]any{}},
 	},
 	"isElementVisible": {
