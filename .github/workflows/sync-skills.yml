@@ -37,7 +37,7 @@ jobs:
         run: python3 -m unittest discover -s scripts/tests -t scripts/tests
       - name: Sync from the golden source
         working-directory: mcp
-        run: python3 scripts/sync-skills.py --skills ../skills-source/skills --out pkg/mcpskills/skills
+        run: python3 scripts/sync-skills.py --skills ../skills-source/plugin/skills --out pkg/mcpskills/skills
       - name: Stage synchronized files
         working-directory: mcp
         run: |
