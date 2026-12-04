@@ -149,7 +149,7 @@ jobs:
           # The secret is the PEM key file, base64 on one line; mcp-publisher takes the raw Ed25519 key in hex.
           if ! key=$(printf '%s' "$MCP_REGISTRY_PRIVATE_KEY" | base64 -d | openssl pkey -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n') \
             || ! [[ "$key" =~ ^[0-9a-f]{64}$ ]]; then
-            echo "::error::MCP_REGISTRY_PRIVATE_KEY is not a base64 Ed25519 PEM key file: set it with make secret-set-file, then make github-secrets-sync"
+            echo "::error::MCP_REGISTRY_PRIVATE_KEY is not a base64 Ed25519 PEM key file: set it to the PEM key file encoded in base64 on one line"
             exit 1
           fi
           echo "::add-mask::$key"

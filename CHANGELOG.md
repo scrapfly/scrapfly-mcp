@@ -1,6 +1,23 @@
 # Changelog
 
-## Unreleased
+## 1.7.0 (2026-12-04)
+
+### Added
+
+- The `axtree` format, a compact outline of the page's accessibility tree, in the
+  `format` of the scrape tools and the crawler's content formats, in their schemas
+  and in the embedded skills and API reference.
+
+### Changed
+
+- go-scrapfly 1.10.0: a scrape with a JS scenario and without `render_js` is
+  refused rather than sent without its scenario, a `Content-Type` header is read
+  in any case of its name, `country` takes lists, exclusions and weights, and an
+  extraction waits at least 165 s.
+- The vendored browser protocol (`browser_protocol.json`) is the current
+  Cloud Browser's.
+
+### Fixed
 
 - Per-request key HTTP mode (`-http` with no key of its own) checks each
   caller's key on the API host the server was started with (`-host`,
