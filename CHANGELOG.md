@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Per-request key HTTP mode (`-http` with no key of its own) checks each
+  caller's key on the API host the server was started with (`-host`,
+  `SCRAPFLY_API_HOST`) and its TLS setting, and gives the caller a client on
+  that host and on the Cloud Browser host (`-browser-host`). It checked every
+  key on `https://api.scrapfly.io` and gave the caller a client there,
+  whatever the server was started with.
+- A key the API does not accept is refused with 401 before the MCP session
+  starts. It was accepted, and every tool call then failed. An API that cannot
+  be reached answers 500.
+
 ## 1.6.1
 
 - `npx scrapfly-mcp` runs: the npm package has a `scrapfly-mcp` command that

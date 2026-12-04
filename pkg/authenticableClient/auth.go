@@ -9,7 +9,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/scrapfly/go-scrapfly"
 	scrapflyprovider "github.com/scrapfly/scrapfly-mcp/pkg/provider/scrapfly"
@@ -44,25 +43,38 @@ func TokenInfoFromRequest(req *http.Request) *TokenInfo {
 	return TokenInfoFromContext(req.Context())
 }
 
-func apikeyVerifier(ctx context.Context, req *http.Request) (*TokenInfo, error) {
-	apiKey := parseForToken(req)
-	return tokenInfoFromApiKey(apiKey)
+// APIKeyVerifier authenticates each HTTP caller by its own API key, checked on the API the server was started with.
+type APIKeyVerifier struct {
+	Clients scrapflyprovider.ClientSettings
 }
 
-func tokenInfoFromApiKey(apiKey string) (*TokenInfo, error) {
-	client, err := scrapfly.New(apiKey)
+// Verify returns the caller's key and client once the API accepts the key. A key the API refuses is ErrInvalidToken; an API
+// that cannot be asked is another error.
+func (v APIKeyVerifier) Verify(ctx context.Context, req *http.Request) (*TokenInfo, error) {
+	apiKey := parseForToken(req)
+	client, err := v.Clients.NewClient(apiKey)
 	if err != nil {
-		return nil, fmt.Errorf("%w: API key not found", auth.ErrInvalidToken)
+		return nil, fmt.Errorf("%w: %v", ErrInvalidToken, err)
 	}
-	_, err = client.VerifyAPIKey()
+	result, err := client.VerifyAPIKey()
 	if err != nil {
-		return nil, fmt.Errorf("%w: Invalid Credentials: %s", auth.ErrInvalidToken, err.Error())
+		return nil, fmt.Errorf("could not verify the API key: %w", err)
 	}
-	return &TokenInfo{
-			ApiKey: apiKey,
-			Client: client,
-		},
-		nil
+	if !result.Valid {
+		return nil, fmt.Errorf("%w: the API did not accept the key", ErrInvalidToken)
+	}
+	return &TokenInfo{ApiKey: apiKey, Client: client}, nil
+}
+
+// ServeStreamable serves the MCP handler on /mcp to callers whose key the API accepts, and /ping to anyone.
+func (v APIKeyVerifier) ServeStreamable(mcpHandler *mcp.StreamableHTTPHandler, httpAddr *string) {
+	corsHandler := CorsMiddleware(RequireBearerToken(v.Verify)(mcpHandler))
+	http.HandleFunc("/mcp", corsHandler.ServeHTTP)
+	http.HandleFunc("/ping", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("OK"))
+	})
+	log.Fatal(http.ListenAndServe(*httpAddr, nil))
 }
 
 func RequireBearerToken(apikeyVerifier TokenVerifier) func(http.Handler) http.Handler {
@@ -134,10 +146,6 @@ func CorsMiddleware(handler http.Handler) http.Handler {
 	}(handler)
 }
 
-// Middleware to verify Scrapfly API key
-func ScrapflyAuthMiddleware(handler *mcp.StreamableHTTPHandler) http.Handler {
-	return RequireBearerToken(apikeyVerifier)(handler)
-}
 func GetStreamableScrapflyClient(p *scrapflyprovider.ScrapflyToolProvider, ctx context.Context) (*scrapfly.Client, error) {
 	TokenInfo := TokenInfoFromContext(ctx)
 	if TokenInfo == nil {
@@ -148,15 +156,4 @@ func GetStreamableScrapflyClient(p *scrapflyprovider.ScrapflyToolProvider, ctx c
 		return nil, fmt.Errorf("client not found")
 	}
 	return client, nil
-}
-
-func CorsAndAuthenticatedStreamableServerFunction(mcpHandler *mcp.StreamableHTTPHandler, httpAddr *string) {
-	authenticationHandler := ScrapflyAuthMiddleware(mcpHandler)
-	corsHandler := CorsMiddleware(authenticationHandler)
-	http.HandleFunc("/mcp", corsHandler.ServeHTTP)
-	http.HandleFunc("/ping", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("OK"))
-	})
-	log.Fatal(http.ListenAndServe(*httpAddr, nil))
 }

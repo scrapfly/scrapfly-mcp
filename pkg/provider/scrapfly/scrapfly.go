@@ -64,13 +64,35 @@ func NewScrapflyToolProvider(client *scrapfly.Client, clientGetter ScrapflyClien
 	}
 }
 
-func MakeDefaultScrapflyClient(apiKey string) *scrapfly.Client {
-	client, err := scrapfly.New(apiKey)
-	if err != nil {
-		log.Printf("Failed to create scrapfly client: %v", err)
-	}
-	return client
+// ClientSettings are the API host, the Cloud Browser host and the TLS setting the binary was started with. Every
+// Scrapfly client the server builds, for its own key or for a caller's, comes from them.
+type ClientSettings struct {
+	// APIHost is empty for the SDK's default host.
+	APIHost string
+	// BrowserHost is empty for the SDK's default Cloud Browser host.
+	BrowserHost string
+	// VerifySSL applies with an APIHost: the default host is always verified.
+	VerifySSL bool
 }
+
+// NewClient returns the client of apiKey on the hosts of the settings.
+func (s ClientSettings) NewClient(apiKey string) (*scrapfly.Client, error) {
+	var client *scrapfly.Client
+	var err error
+	if s.APIHost == "" {
+		client, err = scrapfly.New(apiKey)
+	} else {
+		client, err = scrapfly.NewWithHost(apiKey, s.APIHost, s.VerifySSL)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if s.BrowserHost != "" {
+		client.SetCloudBrowserHost(s.BrowserHost)
+	}
+	return client, nil
+}
+
 func GetDefaultScrapflyClient(p *ScrapflyToolProvider, ctx context.Context) (*scrapfly.Client, error) {
 	// Fall back to the pre-configured client
 	if p.Client == nil {

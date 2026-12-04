@@ -504,6 +504,8 @@ You can run the Scrapfly MCP server locally or self-host it.
 |------|-------------|
 | `-http <address>` | Start HTTP server at the specified address (e.g., `:8080`). Takes precedence over `PORT` env var. In server-key mode this binds loopback (`127.0.0.1`) unless you also pass `-allow-remote`. |
 | `-apikey <key>` | Use this API key instead of the `SCRAPFLY_API_KEY` environment variable. |
+| `-host <url>` | Scrapfly API host, `https://api.scrapfly.io` by default. Every key the server uses, its own or a caller's, is checked and used on this host. |
+| `-browser-host <url>` | Cloud Browser host. By default the API host with `api.` replaced by `browser.` when `-host` is set, else `https://browser.scrapfly.io`. |
 | `-allow-remote` | Server-key HTTP mode only: permit binding a non-loopback interface. That mode performs no per-caller authentication — every request uses the baked-in key — so only enable this behind your own auth proxy. |
 | `-verify-ssl` | Verify TLS certificates on outbound calls (default `true`). Set `false` only when targeting a host that serves a self-signed certificate. |
 
@@ -513,6 +515,8 @@ You can run the Scrapfly MCP server locally or self-host it.
 |----------|-------------|
 | `PORT` | HTTP port to listen on. Used if `-http` flag is not set. |
 | `SCRAPFLY_API_KEY` | Scrapfly API key baked into the server. When set, the server uses it for every request (server-key mode) and does **not** read a per-request key. |
+| `SCRAPFLY_API_HOST` | The env equivalent of `-host`. |
+| `SCRAPFLY_BROWSER_HOST` | The env equivalent of `-browser-host`. |
 | `SCRAPFLY_ALLOW_REMOTE` | `1`/`true` is the env equivalent of `-allow-remote`. |
 | `SCRAPFLY_VERIFY_SSL` | `0`/`false` is the env equivalent of `-verify-ssl=false`. |
 

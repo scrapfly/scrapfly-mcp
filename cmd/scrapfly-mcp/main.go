@@ -138,30 +138,20 @@ func main() {
 		}
 	}
 
-	// makeClient picks the right SDK constructor based on whether a
-	// custom host was supplied. NewWithHost is the SDK's documented
-	// path for "configure host + verifySSL"; we don't roll our own
-	// http.Client / RoundTripper because the SDK already does it
-	// correctly inside NewWithHost.
+	// Every client the server builds, for its own key or for a caller's, takes the hosts and the TLS setting above.
+	clientSettings := scrapflyprovider.ClientSettings{APIHost: apiHostStr, BrowserHost: browserHostStr, VerifySSL: verify}
+	if apiHostStr != "" {
+		log.Printf("[SCRAPFLY-MCP] Using API host override: %s (verifySSL=%v)", apiHostStr, verify)
+	}
+	if browserHostStr != "" {
+		log.Printf("[SCRAPFLY-MCP] Using Cloud Browser host override: %s", browserHostStr)
+	}
+
 	makeClient := func() *scrapfly.Client {
-		var c *scrapfly.Client
-		if apiHostStr != "" {
-			built, err := scrapfly.NewWithHost(apikey, apiHostStr, verify)
-			if err != nil {
-				log.Printf("Failed to create scrapfly client with host=%s: %v", apiHostStr, err)
-				return nil
-			}
-			log.Printf("[SCRAPFLY-MCP] Using API host override: %s (verifySSL=%v)", apiHostStr, verify)
-			c = built
-		} else {
-			c = scrapflyprovider.MakeDefaultScrapflyClient(apikey)
-		}
-		// SDK keeps the Cloud Browser host on a separate knob from the API
-		// host because in prod they scale independently. Apply the override
-		// here so cloud_browser_open and friends point at the right cluster.
-		if browserHostStr != "" && c != nil {
-			c.SetCloudBrowserHost(browserHostStr)
-			log.Printf("[SCRAPFLY-MCP] Using Cloud Browser host override: %s", browserHostStr)
+		c, err := clientSettings.NewClient(apikey)
+		if err != nil {
+			log.Printf("Failed to create scrapfly client: %v", err)
+			return nil
 		}
 		return c
 	}
@@ -198,7 +188,7 @@ func main() {
 	if addr != "" { // httpAddr is actually string parsed WITH port number. port only imply 0.0.0.0 eg :1123
 		server.WithHttpAddr(addr)
 		if apikey == "" {
-			server.WithStreamableServerFunction(authenticableClient.CorsAndAuthenticatedStreamableServerFunction)
+			server.WithStreamableServerFunction(authenticableClient.APIKeyVerifier{Clients: clientSettings}.ServeStreamable)
 		}
 		server.ServeStreamable()
 	} else {
