@@ -295,7 +295,7 @@ func (p *ScrapflyToolProvider) CloudBrowserOpen(
 	}
 
 	// Wait for page load + JS execution
-	time.Sleep(2 * time.Second)
+	time.Sleep(p.pageLoadWait)
 
 	// Store session — static tools (click, fill, etc.) use browser.FindSession("") to locate it
 	session.SessionID = pageTargetID
@@ -634,7 +634,7 @@ func (p *ScrapflyToolProvider) CloudBrowserNavigate(
 	}
 
 	// Wait for page load + JS execution
-	time.Sleep(2 * time.Second)
+	time.Sleep(p.pageLoadWait)
 
 	// Clear old page tools + re-enable WebMCP on the new page
 	// (toolsAdded event handler from cloud_browser_open will repopulate)
@@ -824,7 +824,7 @@ func (p *ScrapflyToolProvider) BrowserUnblock(
 
 	// Wait for page load + JS execution
 	p.logger.Printf("[browser_unblock] Step 4 OK: waiting for page load")
-	time.Sleep(2 * time.Second)
+	time.Sleep(p.pageLoadWait)
 
 	// Step 5: Store session + auto-cleanup
 	p.logger.Printf("[browser_unblock] Step 5: storing session %s", result.SessionID)

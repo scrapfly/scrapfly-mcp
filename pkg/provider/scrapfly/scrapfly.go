@@ -40,7 +40,14 @@ type ScrapflyToolProvider struct {
 	// APIHost is the API host the binary was started with (-host, else SCRAPFLY_API_HOST). Tools that call the API
 	// outside the SDK client (check_if_blocked's /classify) use it. Empty: SCRAPFLY_API_HOST, then the default host.
 	APIHost string
+
+	// pageLoadWait is how long cloud_browser_open, cloud_browser_navigate and browser_unblock wait for the page's load
+	// and scripts after navigating.
+	pageLoadWait time.Duration
 }
+
+// defaultPageLoadWait is the wait for a page's load and scripts after a navigation.
+const defaultPageLoadWait = 2 * time.Second
 
 // sessionOwner derives the Cloud Browser session owner for the caller behind
 // ctx. Single-key modes (stdio, server-key) resolve to one stable owner, so
@@ -64,6 +71,7 @@ func NewScrapflyToolProvider(client *scrapfly.Client, clientGetter ScrapflyClien
 		Client:       client,
 		ClientGetter: clientGetter,
 		logger:       logger,
+		pageLoadWait: defaultPageLoadWait,
 	}
 }
 

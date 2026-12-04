@@ -96,7 +96,8 @@ func storeSession(t *testing.T, server *httptest.Server, id, owner string) {
 	t.Cleanup(session.Close)
 }
 
-// providerOnBrowser returns a provider whose client, of key scp-test-key, has server for its API and its Cloud Browser.
+// providerOnBrowser returns a provider whose client, of key scp-test-key, has server for its API and its Cloud Browser,
+// and which waits for no page load.
 func providerOnBrowser(t *testing.T, server *httptest.Server) *ScrapflyToolProvider {
 	t.Helper()
 	client, err := scrapfly.NewWithHost("scp-test-key", server.URL, true)
@@ -107,5 +108,7 @@ func providerOnBrowser(t *testing.T, server *httptest.Server) *ScrapflyToolProvi
 	getter := func(p *ScrapflyToolProvider, ctx context.Context) (*scrapfly.Client, error) {
 		return client, nil
 	}
-	return NewScrapflyToolProvider(client, getter, log.New(io.Discard, "", 0))
+	provider := NewScrapflyToolProvider(client, getter, log.New(io.Discard, "", 0))
+	provider.pageLoadWait = 0
+	return provider
 }
