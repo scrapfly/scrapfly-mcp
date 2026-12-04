@@ -125,3 +125,34 @@ func TestCloudBrowserOpenRoutesForItsPageAndOpensATabInASessionWithNone(t *testi
 		t.Fatalf("the session is not the opened tab: %s", text)
 	}
 }
+
+func TestClosingAnOpenedSessionForgetsIt(t *testing.T) {
+	var cloudBrowser pagelessBrowser
+	server := cloudBrowser.serve(t)
+	client, err := scrapfly.NewWithHost("scp-test-key", server.URL, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.SetCloudBrowserHost(strings.Replace(server.URL, "http://", "ws://", 1))
+	getter := func(p *ScrapflyToolProvider, ctx context.Context) (*scrapfly.Client, error) {
+		return client, nil
+	}
+	provider := NewScrapflyToolProvider(client, getter, log.New(io.Discard, "", 0))
+	t.Cleanup(func() {
+		if value, ok := browser.Store.Load("opened-tab"); ok {
+			value.(*browser.Session).Close()
+			browser.Store.Delete("opened-tab")
+		}
+	})
+	if result, _, err := provider.CloudBrowserOpen(context.Background(), nil, CloudBrowserOpenInput{URL: "https://web-scraping.dev/products"}); err != nil || result.IsError {
+		t.Fatalf("open failed: %v %+v", err, result)
+	}
+
+	if result, _, err := provider.CloudBrowserClose(context.Background(), nil, CloudBrowserCloseInput{SessionID: "opened-tab"}); err != nil || result.IsError {
+		t.Fatalf("close failed: %v %+v", err, result)
+	}
+
+	if _, ok := browser.Store.Load("opened-tab"); ok {
+		t.Fatal("the closed session is still stored: the session tools would drive its dead connection")
+	}
+}

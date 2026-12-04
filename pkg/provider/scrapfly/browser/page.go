@@ -151,11 +151,7 @@ func (p *PageState) Refresh(session *Session) {
 	}
 
 	// Get AX tree
-	axParams := map[string]any{"depth": 10}
-	if p.FrameID != "" {
-		axParams["frameId"] = p.FrameID
-	}
-	axResult, err := session.SendCDP("Accessibility.getFullAXTree", axParams)
+	axResult, err := session.SendCDP("Accessibility.getFullAXTree", p.axTreeParams())
 	if err != nil {
 		// Fallback to text
 		textResult, _ := session.SendCDP("Runtime.evaluate", map[string]any{
@@ -275,6 +271,16 @@ func (p *PageState) Refresh(session *Session) {
 	p.AXTree = sb.String()
 	log.Printf("[Page] Refresh done: url=%s title=%s axNodes=%d compoundEnriched=%d",
 		p.URL, p.Title, len(axTree.Nodes), len(compoundByID))
+}
+
+// axTreeParams are the Accessibility.getFullAXTree parameters of the page's snapshot, whose uids are the nodes' ids.
+// The caller holds p.mu.
+func (p *PageState) axTreeParams() map[string]any {
+	params := map[string]any{"depth": 10}
+	if p.FrameID != "" {
+		params["frameId"] = p.FrameID
+	}
+	return params
 }
 
 // compoundMeta carries the per-element form-control attributes that

@@ -299,6 +299,7 @@ func (p *ScrapflyToolProvider) CloudBrowserOpen(
 	time.Sleep(2 * time.Second)
 
 	// Store session — static tools (click, fill, etc.) use browser.FindSession("") to locate it
+	session.SessionID = pageTargetID
 	browser.Store.Store(pageTargetID, session)
 	p.logger.Printf("cloud_browser_open: session %s stored for %s", pageTargetID, input.URL)
 
@@ -373,11 +374,6 @@ func (p *ScrapflyToolProvider) CloudBrowserClose(
 	if err := client.CloudBrowserSessionStop(input.SessionID); err != nil {
 		p.logger.Printf("cloud_browser_close: API stop call failed (non-fatal, WebSocket already closed): %v", err)
 	}
-
-	// Hide the per-session interaction tools from tools/list now
-	// that no browser is open. Fires notifications/tools/list_changed
-	// so connected MCP clients refetch and stop offering them.
-	p.unmountInteractionTools()
 
 	return &mcp.CallToolResult{
 		Content: []mcp.Content{&mcp.TextContent{Text: fmt.Sprintf("Session %s closed successfully.", input.SessionID)}},

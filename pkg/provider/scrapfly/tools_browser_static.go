@@ -179,9 +179,25 @@ func browserInteractionTools(provider *ScrapflyToolProvider) tools.HandledToolSe
 		},
 		Meta: standardPermissionsMeta,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, _ DummyInput) (*mcp.CallToolResult, any, error) {
-		args := wrapUidToSelector(req.Params.Arguments)
-		r, err := callActiveAntibot(logger, provider.sessionOwner(ctx), "selectOption", args)
-		return r, nil, err
+		var args struct {
+			UID   string `json:"uid"`
+			Value string `json:"value"`
+		}
+		json.Unmarshal(req.Params.Arguments, &args)
+		if args.UID == "" {
+			return ToolErrf("select_option: uid is required"), nil, nil
+		}
+		session, err := browser.FindSession(provider.sessionOwner(ctx), "")
+		if err != nil {
+			return ToolErrf("select_option: no active browser session. Call cloud_browser_open first."), nil, nil
+		}
+		selected, err := session.CallOnElement(args.UID, selectOptionJSFn, args.Value)
+		if err != nil {
+			return ToolErrf("select_option: %v", err), nil, nil
+		}
+		return &mcp.CallToolResult{
+			Content: []mcp.Content{&mcp.TextContent{Text: "Selected " + string(selected)}},
+		}, nil, nil
 	})
 
 	tools.MustAddToolToToolset(ts, &mcp.Tool{
@@ -337,7 +353,7 @@ func browserInteractionTools(provider *ScrapflyToolProvider) tools.HandledToolSe
 	//
 	// Note: list_webmcp_tools and call_webmcp_tool are ALSO mounted by
 	// addWebMCPMetaTools into the static tool surface so the model can
-	// reach them across the dynamic mount/unmount boundary (ADK-Python
+	// reach them whether or not a session is open (ADK-Python
 	// caches tools/list and doesn't refetch on
 	// notifications/tools/list_changed today). Both tools error
 	// gracefully when no browser is open. We keep them in this builder
@@ -431,20 +447,16 @@ func browserInteractionTools(provider *ScrapflyToolProvider) tools.HandledToolSe
 		if args.UID == "" {
 			return ToolErrf("dropdown_options: uid is required"), nil, nil
 		}
-		// We can't address an element by axNodeId from JS-land. The
-		// PageState.Refresh enrichment (previous commit) ALREADY ships
-		// `options="..."` inline on every <select> in the snapshot;
-		// this tool's job is just to remind the model where to look
-		// when it forgot to read the snapshot or the enrichment was
-		// truncated. Cheap, idempotent, no CDP cost.
-		hint := `For native <select> dropdowns, the snapshot already includes options="..." inline ` +
-			`alongside the combobox node. If the snapshot enrichment was truncated or missing, ` +
-			`call evaluate_script with this expression (after taking a fresh snapshot to find a ` +
-			`stable selector for the element):` + "\n\n" +
-			`  Array.from(document.querySelector('select#YOUR_ID').options).map(o => ` +
-			`({value: o.value, label: o.text, selected: o.selected}))`
+		session, err := browser.FindSession(provider.sessionOwner(ctx), "")
+		if err != nil {
+			return ToolErrf("dropdown_options: no active browser session. Call cloud_browser_open first."), nil, nil
+		}
+		options, err := session.CallOnElement(args.UID, dropdownOptionsJSFn)
+		if err != nil {
+			return ToolErrf("dropdown_options: %v", err), nil, nil
+		}
 		return &mcp.CallToolResult{
-			Content: []mcp.Content{&mcp.TextContent{Text: hint}},
+			Content: []mcp.Content{&mcp.TextContent{Text: string(options)}},
 		}, nil, nil
 	})
 
@@ -683,6 +695,25 @@ func callActiveAntibot(logger browser.Logger, owner, toolName string, arguments 
 	}
 	return browser.CallTool(logger, session, toolName, arguments)
 }
+
+// dropdownOptionsJSFn answers the options of the <select> it runs on.
+const dropdownOptionsJSFn = `function() {
+  if (this.tagName !== 'SELECT') throw new Error('element is a <' + this.tagName.toLowerCase() + '>, not a <select>');
+  return Array.from(this.options).map(o => ({value: o.value, label: o.text, selected: o.selected}));
+}`
+
+// selectOptionJSFn picks the option of the <select> it runs on whose value, else whose text, is the argument, and fires
+// the events a user's pick fires.
+const selectOptionJSFn = `function(wanted) {
+  if (this.tagName !== 'SELECT') throw new Error('element is a <' + this.tagName.toLowerCase() + '>, not a <select>');
+  const options = Array.from(this.options);
+  const option = options.find(o => o.value === wanted) || options.find(o => o.text.trim() === wanted);
+  if (!option) throw new Error('no option ' + JSON.stringify(wanted) + ': the values are ' + JSON.stringify(options.map(o => o.value)));
+  this.value = option.value;
+  this.dispatchEvent(new Event('input', {bubbles: true}));
+  this.dispatchEvent(new Event('change', {bubbles: true}));
+  return {value: option.value, label: option.text};
+}`
 
 // wrapUidToSelector converts a simple {"uid": "183"} to {"selector": {"type": "axNodeId", "query": "183"}}
 // while preserving any extra fields (deltaX, deltaY, etc.).

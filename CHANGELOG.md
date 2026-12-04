@@ -17,6 +17,15 @@
 - `cloud_browser_open` declares the page it opens on as the session's
   `target_url`, which routes the session and picks its fingerprint for that
   site.
+- `cloud_browser_close` forgets the session it closes. The session stayed in
+  `cloud_browser_sessions` and the session tools kept driving its closed
+  connection.
+- `cloud_browser_close` leaves the session tools (`click`, `take_snapshot`, ...)
+  published. It removed them from `tools/list` until the next open.
+- `dropdown_options` answers the value, label and selection of every option of
+  the `<select>` a snapshot uid names. It answered a hint.
+- `select_option` picks the option of the `<select>` a snapshot uid names. It
+  failed with "Only css/xpath selector supported".
 
 ## 1.6.1
 

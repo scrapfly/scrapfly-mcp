@@ -109,17 +109,14 @@ func (p *ScrapflyToolProvider) ToolSet() tools.HandledToolSet {
 	// Only the always-visible "static" tools are returned here. The
 	// MCP runtime sends these in tools/list right after handshake.
 	// Browser-interaction tools (click, fill, take_snapshot, ...)
-	// are NOT in this set — they get registered dynamically when
-	// cloud_browser_open / browser_unblock succeed (see
-	// mountInteractionTools below) and removed on close.
+	// are in this set too: see the end of staticTools.
 	return staticTools(p)
 }
 
-// dynamicInteractionTools is the catalog of tools that only make
-// sense when a Cloud Browser session is open. They are mounted at
-// run-time by mountInteractionTools (after cloud_browser_open /
-// browser_unblock) and unmounted by unmountInteractionTools (on
-// cloud_browser_close or session expiry). Each call to this builder
+// dynamicInteractionTools is the catalog of tools that act on an open
+// Cloud Browser session. staticTools publishes them from the start, and
+// mountInteractionTools registers them again after cloud_browser_open /
+// browser_unblock. Each call to this builder
 // returns a FRESH HandledToolSet — handlers close over the provider,
 // not over a specific session, so they look up the active session
 // via browser.FindSession("") at call time.
@@ -147,18 +144,6 @@ func (p *ScrapflyToolProvider) mountInteractionTools() {
 	p.logger.Printf("mounted %d interaction tools on browser open", len(set))
 }
 
-// unmountInteractionTools removes the per-session interaction tools
-// from the live *mcp.Server. Safe to call when no session is open
-// (RemoveTools is a no-op for unknown names).
-func (p *ScrapflyToolProvider) unmountInteractionTools() {
-	if p.MCPServer == nil {
-		return
-	}
-	names := p.dynamicInteractionTools().Names()
-	p.MCPServer.RemoveTools(names...)
-	p.logger.Printf("unmounted %d interaction tools on browser close", len(names))
-}
-
 func (p *ScrapflyToolProvider) PromptSet() tools.HandledPromptSet {
 	return standardPrompts(p)
 }
@@ -180,13 +165,10 @@ var standardPermissionsMeta = mcp.Meta{
 // scraping, antibot classification, the cheat-sheet prompt, and
 // browser-LIFECYCLE tools (open / unblock / close / sessions).
 //
-// What's NOT here: every interaction tool (click, fill, take_snapshot,
-// take_screenshot, scroll, evaluate_script, …) AND the cloud-browser
-// helpers that operate on an active session (cloud_browser_navigate,
-// cloud_browser_screenshot, cloud_browser_eval, cloud_browser_performance,
-// cloud_browser_downloads, list_webmcp_tools, call_webmcp_tool). Those
-// are added dynamically when cloud_browser_open / browser_unblock
-// succeeds — see interactionTools below.
+// The interaction tools (click, fill, take_snapshot, …) and the
+// cloud-browser helpers that operate on an active session are here
+// too, added at the end: each answers "no active browser session"
+// when none is open.
 func staticTools(provider *ScrapflyToolProvider) tools.HandledToolSet {
 	HandledTools := tools.NewHandledToolset()
 	tools.MustAddToolToToolset(HandledTools, &mcp.Tool{ // alias
@@ -342,9 +324,8 @@ func staticTools(provider *ScrapflyToolProvider) tools.HandledToolSet {
 	}, provider.CloudBrowserSessions)
 	// WebMCP meta-tools (list_webmcp_tools / call_webmcp_tool) are
 	// always reachable. They no-op when no browser session is open
-	// AND let the model reach page-registered tools across the
-	// dynamic mount/unmount boundary even when the MCP client
-	// (e.g. adk-python) doesn't refetch tools/list on
+	// AND let the model reach page-registered tools even when the MCP
+	// client (e.g. adk-python) doesn't refetch tools/list on
 	// notifications/tools/list_changed.
 	addWebMCPMetaTools(HandledTools, provider)
 
@@ -358,8 +339,7 @@ func staticTools(provider *ScrapflyToolProvider) tools.HandledToolSet {
 	// resolved tool list is from before the open. Each interaction
 	// tool's handler errors gracefully ("no active browser session")
 	// when called without a session, so always-on registration is
-	// safe. Dynamic mount/unmount still happens via mountInteractionTools
-	// for clients that DO refetch on notifications/tools/list_changed.
+	// safe, and closing a session leaves them published.
 	for name, ht := range interactionTools(provider) {
 		HandledTools[name] = ht
 	}
@@ -387,11 +367,10 @@ func staticTools(provider *ScrapflyToolProvider) tools.HandledToolSet {
 	return HandledTools
 }
 
-// interactionTools — the dynamic, browser-session-only tool surface.
-// Mounted onto the *mcp.Server when cloud_browser_open / browser_unblock
-// succeed, unmounted on cloud_browser_close. Each handler still does a
-// browser.FindSession("") guard so a tool call that races with an
-// unmount returns a clean error rather than panicking.
+// interactionTools — the tools that act on an open Cloud Browser
+// session. staticTools publishes them from the start; each handler
+// does a browser.FindSession("") guard, so a call with no session
+// open returns a clean error.
 //
 // Includes: cloud_browser_navigate / _screenshot / _eval / _performance
 // / _downloads (the older "cloud_browser_*" surface), the flat
