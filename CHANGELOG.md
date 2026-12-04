@@ -11,6 +11,12 @@
 - A key the API does not accept is refused with 401 before the MCP session
   starts. It was accepted, and every tool call then failed. An API that cannot
   be reached answers 500.
+- `cloud_browser_open` opens a tab when the Cloud Browser session starts with
+  none, as a session not opened through `browser_unblock` does. It failed with
+  "no page target found".
+- `cloud_browser_open` declares the page it opens on as the session's
+  `target_url`, which routes the session and picks its fingerprint for that
+  site.
 
 ## 1.6.1
 

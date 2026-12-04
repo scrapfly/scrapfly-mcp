@@ -166,6 +166,8 @@ func (p *ScrapflyToolProvider) CloudBrowserOpen(
 		EnableMCP:   true,
 		Vault:       input.Vault,
 		VaultKey:    input.VaultKey,
+		// Route the session for the page it opens.
+		TargetURL: input.URL,
 	}
 	wsURL := client.CloudBrowser(browserConfig)
 	p.logger.Printf("cloud_browser_open: connecting to %s", redactWSURL(wsURL))
@@ -219,8 +221,21 @@ func (p *ScrapflyToolProvider) CloudBrowserOpen(
 		}
 	}
 	if pageTargetID == "" {
-		conn.Close()
-		return ToolErrFromError("cloud_browser_open", fmt.Errorf("no page target found")), nil, nil
+		// Open a page when the session has none.
+		created, err := session.SendCDP("Target.createTarget", map[string]any{"url": "about:blank"})
+		if err != nil {
+			conn.Close()
+			return ToolErrFromError("cloud_browser_open", fmt.Errorf("no page target, and opening one failed: %w", err)), nil, nil
+		}
+		var target struct {
+			TargetID string `json:"targetId"`
+		}
+		json.Unmarshal(created, &target)
+		if target.TargetID == "" {
+			conn.Close()
+			return ToolErrFromError("cloud_browser_open", fmt.Errorf("no page target found")), nil, nil
+		}
+		pageTargetID = target.TargetID
 	}
 
 	// Attach to the page target
