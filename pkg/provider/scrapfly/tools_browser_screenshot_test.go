@@ -7,13 +7,9 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/gorilla/websocket"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	scrapfly "github.com/scrapfly/go-scrapfly"
 	"github.com/scrapfly/scrapfly-mcp/pkg/provider/scrapfly/browser"
@@ -24,39 +20,8 @@ const pngHeader = "\x89PNG\r\n\x1a\n"
 // cdpSession stores a session whose browser answers every command with data.
 func cdpSession(t *testing.T, id, owner, data string) {
 	t.Helper()
-	upgrader := websocket.Upgrader{}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		conn, err := upgrader.Upgrade(w, r, nil)
-		if err != nil {
-			return
-		}
-		defer conn.Close()
-		for {
-			_, raw, err := conn.ReadMessage()
-			if err != nil {
-				return
-			}
-			var command struct {
-				ID int64 `json:"id"`
-			}
-			if err := json.Unmarshal(raw, &command); err != nil {
-				return
-			}
-			answer := fmt.Sprintf(`{"id":%d,"result":{"data":%q}}`, command.ID, data)
-			if err := conn.WriteMessage(websocket.TextMessage, []byte(answer)); err != nil {
-				return
-			}
-		}
-	}))
-	t.Cleanup(server.Close)
-	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http"), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	session := &browser.Session{SessionID: id, Owner: owner, CdpConn: conn, ExpiresAt: time.Now().Add(time.Hour)}
-	session.StartReader()
-	browser.Store.Store(id, session)
-	t.Cleanup(session.Close)
+	cloudBrowser := &fakeBrowser{answer: func(string, json.RawMessage) string { return fmt.Sprintf(`{"data":%q}`, data) }}
+	storeSession(t, cloudBrowser.serve(t), id, owner)
 }
 
 func keyedProvider(t *testing.T) *ScrapflyToolProvider {

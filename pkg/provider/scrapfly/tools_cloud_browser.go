@@ -251,7 +251,6 @@ func (p *ScrapflyToolProvider) CloudBrowserOpen(
 		SessionId string `json:"sessionId"`
 	}
 	json.Unmarshal(attachResult, &attach)
-	session.SessionID = attach.SessionId
 	session.CdpPageSessionID = attach.SessionId
 	p.logger.Printf("cloud_browser_open: attached to page target %s, sessionId=%s", pageTargetID, attach.SessionId)
 

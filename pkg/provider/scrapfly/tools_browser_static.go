@@ -167,12 +167,12 @@ func browserInteractionTools(provider *ScrapflyToolProvider) tools.HandledToolSe
 	tools.MustAddToolToToolset(ts, &mcp.Tool{
 		Name:        "select_option",
 		Title:       "Select a dropdown option",
-		Description: "Pick an option from a native HTML `<select>` by the dropdown's `uid` and the option's `value` attribute (not its visible label). For custom dropdowns built out of divs, use `click` instead.",
+		Description: "Pick an option from a native HTML `<select>` by the dropdown's `uid` and the option's `value` attribute, or its visible text when no value matches; fires `input` and `change`. For custom dropdowns built out of divs, use `click` instead.",
 		Annotations: &mcp.ToolAnnotations{Title: "Select a dropdown option", DestructiveHint: &trueBool, OpenWorldHint: &trueBool},
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"uid":   map[string]any{"type": "string", "description": "Element id of the select element"},
+				"uid":   map[string]any{"type": "string", "description": "axNodeId from take_snapshot, must point at a <select> element"},
 				"value": map[string]any{"type": "string", "description": "Option value or text to select"},
 			},
 			"required": []string{"uid", "value"},

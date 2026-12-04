@@ -4,18 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
-	"log"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
-	"github.com/gorilla/websocket"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	scrapfly "github.com/scrapfly/go-scrapfly"
 	"github.com/scrapfly/scrapfly-mcp/pkg/provider/scrapfly/browser"
 )
 
@@ -62,41 +55,8 @@ func (p *selectPage) result(method string, params json.RawMessage) string {
 // open stores a session of the provider's key on the page.
 func (p *selectPage) open(t *testing.T) {
 	t.Helper()
-	upgrader := websocket.Upgrader{}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		conn, err := upgrader.Upgrade(w, r, nil)
-		if err != nil {
-			return
-		}
-		defer conn.Close()
-		for {
-			_, raw, err := conn.ReadMessage()
-			if err != nil {
-				return
-			}
-			var command struct {
-				ID     int64           `json:"id"`
-				Method string          `json:"method"`
-				Params json.RawMessage `json:"params"`
-			}
-			if err := json.Unmarshal(raw, &command); err != nil {
-				return
-			}
-			answer := fmt.Sprintf(`{"id":%d,"result":%s}`, command.ID, p.result(command.Method, command.Params))
-			if err := conn.WriteMessage(websocket.TextMessage, []byte(answer)); err != nil {
-				return
-			}
-		}
-	}))
-	t.Cleanup(server.Close)
-	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http"), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	session := &browser.Session{SessionID: t.Name(), Owner: browser.OwnerKey("scp-test-key"), CdpConn: conn, ExpiresAt: time.Now().Add(time.Hour)}
-	session.StartReader()
-	browser.Store.Store(t.Name(), session)
-	t.Cleanup(session.Close)
+	page := &fakeBrowser{answer: p.result}
+	storeSession(t, page.serve(t), t.Name(), browser.OwnerKey("scp-test-key"))
 }
 
 func callInteractionTool(t *testing.T, name, arguments string) *mcp.CallToolResult {
@@ -169,51 +129,5 @@ func TestDropdownOptionsRefusesAUidThePageDoesNotHave(t *testing.T) {
 
 	if !result.IsError || !strings.Contains(resultText(result), "no element 99") {
 		t.Fatalf("dropdown_options answered %q", resultText(result))
-	}
-}
-
-func TestClosingASessionKeepsTheInteractionToolsPublished(t *testing.T) {
-	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
-	t.Cleanup(api.Close)
-	client, err := scrapfly.NewWithHost("scp-test-key", api.URL, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	client.SetCloudBrowserHost(api.URL)
-	getter := func(p *ScrapflyToolProvider, ctx context.Context) (*scrapfly.Client, error) {
-		return client, nil
-	}
-	provider := NewScrapflyToolProvider(client, getter, log.New(io.Discard, "", 0))
-	server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
-	for _, tool := range provider.ToolSet() {
-		server.AddTool(tool.Tool, tool.Handler)
-	}
-	provider.SetMCPServer(server)
-
-	if result, _, err := provider.CloudBrowserClose(context.Background(), nil, CloudBrowserCloseInput{SessionID: "gone"}); err != nil || result.IsError {
-		t.Fatalf("close failed: %v %+v", err, result)
-	}
-
-	serverTransport, clientTransport := mcp.NewInMemoryTransports()
-	if _, err := server.Connect(context.Background(), serverTransport, nil); err != nil {
-		t.Fatal(err)
-	}
-	session, err := mcp.NewClient(&mcp.Implementation{Name: "client", Version: "1"}, nil).Connect(context.Background(), clientTransport, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { session.Close() })
-	listed, err := session.ListTools(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	published := map[string]bool{}
-	for _, tool := range listed.Tools {
-		published[tool.Name] = true
-	}
-	for name := range provider.dynamicInteractionTools() {
-		if !published[name] {
-			t.Errorf("%s is no longer published after a session closed", name)
-		}
 	}
 }

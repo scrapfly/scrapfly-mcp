@@ -2,9 +2,12 @@ package scrapflyprovider
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/scrapfly/go-scrapfly"
@@ -64,6 +67,9 @@ func NewScrapflyToolProvider(client *scrapfly.Client, clientGetter ScrapflyClien
 	}
 }
 
+// apiRequestTimeout is the deadline of a request to an APIHost, the SDK's own.
+const apiRequestTimeout = 160 * time.Second
+
 // ClientSettings are the API host, the Cloud Browser host and the TLS setting the binary was started with. Every
 // Scrapfly client the server builds, for its own key or for a caller's, comes from them.
 type ClientSettings struct {
@@ -73,6 +79,21 @@ type ClientSettings struct {
 	BrowserHost string
 	// VerifySSL applies with an APIHost: the default host is always verified.
 	VerifySSL bool
+	// apiHTTP is the HTTP client every client on APIHost shares, with its connections.
+	apiHTTP *http.Client
+}
+
+// NewClientSettings returns the settings of the hosts and the TLS setting, with one HTTP client for APIHost.
+func NewClientSettings(apiHost, browserHost string, verifySSL bool) ClientSettings {
+	settings := ClientSettings{APIHost: apiHost, BrowserHost: browserHost, VerifySSL: verifySSL}
+	if apiHost != "" {
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		if !verifySSL {
+			transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+		}
+		settings.apiHTTP = &http.Client{Timeout: apiRequestTimeout, Transport: transport}
+	}
+	return settings
 }
 
 // NewClient returns the client of apiKey on the hosts of the settings.
@@ -87,6 +108,7 @@ func (s ClientSettings) NewClient(apiKey string) (*scrapfly.Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	client.SetHTTPClient(s.apiHTTP)
 	if s.BrowserHost != "" {
 		client.SetCloudBrowserHost(s.BrowserHost)
 	}

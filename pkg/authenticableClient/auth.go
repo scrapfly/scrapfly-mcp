@@ -27,6 +27,9 @@ type TokenInfo struct {
 
 var ErrInvalidToken = errors.New("invalid token")
 
+// ErrRateLimited is the API refusing to check a key now.
+var ErrRateLimited = errors.New("the API is rate limiting key checks")
+
 type TokenVerifier func(ctx context.Context, req *http.Request) (*TokenInfo, error)
 
 type tokenInfoKey struct{}
@@ -48,20 +51,26 @@ type APIKeyVerifier struct {
 	Clients scrapflyprovider.ClientSettings
 }
 
-// Verify returns the caller's key and client once the API accepts the key. A key the API refuses is ErrInvalidToken; an API
-// that cannot be asked is another error.
+// Verify returns the caller's key and client once the API accepts the key. A key the API refuses (401, 403) is
+// ErrInvalidToken, a 429 ErrRateLimited; an API that cannot be asked or answers another error is another error.
 func (v APIKeyVerifier) Verify(ctx context.Context, req *http.Request) (*TokenInfo, error) {
 	apiKey := parseForToken(req)
 	client, err := v.Clients.NewClient(apiKey)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidToken, err)
 	}
-	result, err := client.VerifyAPIKey()
-	if err != nil {
-		return nil, fmt.Errorf("could not verify the API key: %w", err)
-	}
-	if !result.Valid {
-		return nil, fmt.Errorf("%w: the API did not accept the key", ErrInvalidToken)
+	if _, err := client.Account(); err != nil {
+		var apiErr *scrapfly.APIError
+		if !errors.As(err, &apiErr) {
+			return nil, fmt.Errorf("could not verify the API key: %w", err)
+		}
+		switch apiErr.HTTPStatusCode {
+		case http.StatusUnauthorized, http.StatusForbidden:
+			return nil, fmt.Errorf("%w: the API did not accept the key", ErrInvalidToken)
+		case http.StatusTooManyRequests:
+			return nil, ErrRateLimited
+		}
+		return nil, fmt.Errorf("could not verify the API key: the API answered %d", apiErr.HTTPStatusCode)
 	}
 	return &TokenInfo{ApiKey: apiKey, Client: client}, nil
 }
@@ -123,6 +132,9 @@ func verify(req *http.Request, apikeyVerifier TokenVerifier) (_ *TokenInfo, errm
 	if err != nil {
 		if errors.Is(err, ErrInvalidToken) {
 			return nil, err.Error(), http.StatusUnauthorized
+		}
+		if errors.Is(err, ErrRateLimited) {
+			return nil, err.Error(), http.StatusTooManyRequests
 		}
 		return nil, err.Error(), http.StatusInternalServerError
 	}

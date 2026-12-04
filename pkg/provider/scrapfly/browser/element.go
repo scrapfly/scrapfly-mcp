@@ -35,6 +35,12 @@ func (s *Session) CallOnElement(uid, functionDeclaration string, arguments ...an
 		return nil, fmt.Errorf("no element %s on the page: take a fresh snapshot", uid)
 	}
 
+	return s.CallOnBackendNode(backendNodeID, functionDeclaration, arguments...)
+}
+
+// CallOnBackendNode runs functionDeclaration, a JavaScript function whose `this` is the DOM node backendNodeID, with
+// arguments, and answers the value it returns. An exception it throws is the error.
+func (s *Session) CallOnBackendNode(backendNodeID int64, functionDeclaration string, arguments ...any) (json.RawMessage, error) {
 	resolveResult, err := s.SendCDP("DOM.resolveNode", map[string]any{"backendNodeId": backendNodeID})
 	if err != nil {
 		return nil, err
@@ -45,7 +51,7 @@ func (s *Session) CallOnElement(uid, functionDeclaration string, arguments ...an
 		} `json:"object"`
 	}
 	if err := json.Unmarshal(resolveResult, &resolved); err != nil || resolved.Object.ObjectID == "" {
-		return nil, fmt.Errorf("element %s is no longer in the page: take a fresh snapshot", uid)
+		return nil, fmt.Errorf("node %d is no longer in the page: take a fresh snapshot", backendNodeID)
 	}
 
 	callArguments := make([]map[string]any, len(arguments))
@@ -57,6 +63,7 @@ func (s *Session) CallOnElement(uid, functionDeclaration string, arguments ...an
 		"functionDeclaration": functionDeclaration,
 		"arguments":           callArguments,
 		"returnByValue":       true,
+		"silent":              true,
 	})
 	if err != nil {
 		return nil, err

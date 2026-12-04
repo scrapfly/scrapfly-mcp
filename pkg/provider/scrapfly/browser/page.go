@@ -315,44 +315,19 @@ func (p *PageState) collectCompoundMeta(session *Session, backendIDs []int64) ma
 	if len(backendIDs) == 0 {
 		return out
 	}
-	// Use DOM.resolveNode + Runtime.callFunctionOn per id. The
-	// alternative (single Runtime.evaluate) can't address elements by
-	// backendDOMNodeId — it has to walk the DOM, which is fragile
-	// against shadow roots. Per-call is cheap (each is <2ms) and there
-	// are typically <20 form controls per page.
+	// One Runtime.callFunctionOn per id: a single Runtime.evaluate can't address elements by
+	// backendDOMNodeId and would have to walk the DOM, which is fragile against shadow roots. Per-call is cheap
+	// (each is <2ms) and there are typically <20 form controls per page.
 	for _, bid := range backendIDs {
-		resolveResult, err := session.SendCDP("DOM.resolveNode", map[string]any{
-			"backendNodeId": bid,
-		})
+		value, err := session.CallOnBackendNode(bid, _compoundMetaJSFn)
 		if err != nil {
 			continue
 		}
-		var resolved struct {
-			Object struct {
-				ObjectID string `json:"objectId"`
-			} `json:"object"`
-		}
-		if err := json.Unmarshal(resolveResult, &resolved); err != nil || resolved.Object.ObjectID == "" {
+		var meta compoundMeta
+		if err := json.Unmarshal(value, &meta); err != nil {
 			continue
 		}
-		callResult, err := session.SendCDP("Runtime.callFunctionOn", map[string]any{
-			"objectId":            resolved.Object.ObjectID,
-			"functionDeclaration": _compoundMetaJSFn,
-			"returnByValue":       true,
-			"silent":              true,
-		})
-		if err != nil {
-			continue
-		}
-		var rv struct {
-			Result struct {
-				Value compoundMeta `json:"value"`
-			} `json:"result"`
-		}
-		if err := json.Unmarshal(callResult, &rv); err != nil {
-			continue
-		}
-		out[bid] = rv.Result.Value
+		out[bid] = meta
 	}
 	return out
 }

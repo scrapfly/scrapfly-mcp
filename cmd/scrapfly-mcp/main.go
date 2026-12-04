@@ -139,7 +139,7 @@ func main() {
 	}
 
 	// Every client the server builds, for its own key or for a caller's, takes the hosts and the TLS setting above.
-	clientSettings := scrapflyprovider.ClientSettings{APIHost: apiHostStr, BrowserHost: browserHostStr, VerifySSL: verify}
+	clientSettings := scrapflyprovider.NewClientSettings(apiHostStr, browserHostStr, verify)
 	if apiHostStr != "" {
 		log.Printf("[SCRAPFLY-MCP] Using API host override: %s (verifySSL=%v)", apiHostStr, verify)
 	}

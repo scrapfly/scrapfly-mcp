@@ -8,9 +8,11 @@
   that host and on the Cloud Browser host (`-browser-host`). It checked every
   key on `https://api.scrapfly.io` and gave the caller a client there,
   whatever the server was started with.
-- A key the API does not accept is refused with 401 before the MCP session
-  starts. It was accepted, and every tool call then failed. An API that cannot
-  be reached answers 500.
+- A key the API refuses (401, 403) is refused with 401 before the MCP session
+  starts. It was accepted, and every tool call then failed. An API that rate
+  limits the check answers 429, and one that fails or cannot be reached 500.
+- Every client of the per-request key mode on an API host shares one pool of
+  connections to it. Each request opened its own.
 - `cloud_browser_open` opens a tab when the Cloud Browser session starts with
   none, as a session not opened through `browser_unblock` does. It failed with
   "no page target found".
@@ -24,7 +26,8 @@
   published. It removed them from `tools/list` until the next open.
 - `dropdown_options` answers the value, label and selection of every option of
   the `<select>` a snapshot uid names. It answered a hint.
-- `select_option` picks the option of the `<select>` a snapshot uid names. It
+- `select_option` picks the option of the `<select>` a snapshot uid names, by
+  its value or else its visible text, and fires `input` and `change`. It
   failed with "Only css/xpath selector supported".
 
 ## 1.6.1
