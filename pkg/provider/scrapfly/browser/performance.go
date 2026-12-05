@@ -2,7 +2,6 @@ package browser
 
 import (
 	"bytes"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"image"
@@ -20,21 +19,14 @@ import (
 	"github.com/chromedp/cdproto/performancetimeline"
 )
 
-// cdpMonoMs converts CDP's monotonic timestamp (pointer to *time.Time shim)
-// into milliseconds since MonotonicTimeEpoch. Returns 0 for nil.
-func cdpMonoMs(t *cdp.MonotonicTime) float64 {
-	if t == nil {
-		return 0
-	}
-	return float64(t.Time().UnixNano()) / 1e6
+// cdpMonoMs converts a CDP MonotonicTime, in seconds from an arbitrary point, into milliseconds.
+func cdpMonoMs(t cdp.MonotonicTime) float64 {
+	return float64(t) * 1000
 }
 
-// cdpEpochMs converts a CDP TimeSinceEpoch into ms-since-epoch. Returns 0 for nil.
-func cdpEpochMs(t *cdp.TimeSinceEpoch) float64 {
-	if t == nil {
-		return 0
-	}
-	return float64(t.Time().UnixNano()) / 1e6
+// cdpEpochMs converts a CDP TimeSinceEpoch, in seconds since 1970, into milliseconds.
+func cdpEpochMs(t cdp.TimeSinceEpoch) float64 {
+	return float64(t) * 1000
 }
 
 // PSI (PageSpeed Insights) lab-run replica.
@@ -171,13 +163,19 @@ type netReq struct {
 	requestID        string
 	url              string
 	resType          string
-	startMs          float64 // Network.EventRequestWillBeSent.timestamp is a monotonic seconds.fractional value
-	endMs            float64 // set on loadingFinished / loadingFailed
+	startMs          float64 // ms since epoch: Network.EventRequestWillBeSent.wallTime, the clock of the timeline events
+	monoStartMs      float64 // Network.EventRequestWillBeSent.timestamp, the clock of the request's later events
+	endMs            float64 // ms since epoch, set on loadingFinished / loadingFailed
 	ttfbMs           float64
 	transferBytes    int64 // exact byte count; KB derived at output time
 	fromCache        bool
 	isRenderBlocking bool // heuristic: stylesheet/script in <head> loaded before FCP
 	priority         string
+}
+
+// epochMs places a monotonic timestamp of this request's events on the epoch clock of startMs.
+func (r *netReq) epochMs(t cdp.MonotonicTime) float64 {
+	return r.startMs + cdpMonoMs(t) - r.monoStartMs
 }
 
 type screenFrame struct {
@@ -488,11 +486,12 @@ func registerCollectors(
 		}
 		mu.Lock()
 		netByID[string(evt.RequestID)] = &netReq{
-			requestID: string(evt.RequestID),
-			url:       evt.Request.URL,
-			resType:   strings.ToLower(string(evt.Type)),
-			startMs:   cdpMonoMs(evt.Timestamp),
-			priority:  string(evt.Request.InitialPriority),
+			requestID:   string(evt.RequestID),
+			url:         evt.Request.URL,
+			resType:     strings.ToLower(string(evt.Type)),
+			startMs:     cdpEpochMs(evt.WallTime),
+			monoStartMs: cdpMonoMs(evt.Timestamp),
+			priority:    string(evt.Request.InitialPriority),
 		}
 		mu.Unlock()
 	}))
@@ -511,7 +510,7 @@ func registerCollectors(
 		if evt.Response != nil {
 			// TTFB = responseReceived.timestamp - requestWillBeSent.timestamp.
 			// Close enough to per-resource TTFB for waterfall purposes.
-			r.ttfbMs = cdpMonoMs(evt.Timestamp) - r.startMs
+			r.ttfbMs = cdpMonoMs(evt.Timestamp) - r.monoStartMs
 			r.fromCache = evt.Response.FromDiskCache || evt.Response.FromServiceWorker
 			if evt.Response.Timing != nil {
 				// Prefer authoritative protocol timing if available.
@@ -531,7 +530,7 @@ func registerCollectors(
 		if !ok {
 			return
 		}
-		r.endMs = cdpMonoMs(evt.Timestamp)
+		r.endMs = r.epochMs(evt.Timestamp)
 		r.transferBytes = int64(evt.EncodedDataLength)
 	}))
 
@@ -543,7 +542,7 @@ func registerCollectors(
 		mu.Lock()
 		defer mu.Unlock()
 		if r, ok := netByID[string(evt.RequestID)]; ok {
-			r.endMs = cdpMonoMs(evt.Timestamp)
+			r.endMs = r.epochMs(evt.Timestamp)
 		}
 	}))
 
@@ -577,17 +576,13 @@ func registerCollectors(
 		if evt.SessionID != 0 {
 			s.SendCDPFireAndForget("Page.screencastFrameAck", map[string]any{"sessionId": evt.SessionID})
 		}
-		if evt.Metadata == nil || evt.Data == "" {
-			return
-		}
-		raw, err := base64.StdEncoding.DecodeString(evt.Data)
-		if err != nil {
+		if evt.Metadata == nil || len(evt.Data) == 0 {
 			return
 		}
 		mu.Lock()
 		*screencastFrames = append(*screencastFrames, screenFrame{
-			timestampMs: float64(evt.Metadata.Timestamp.Time().UnixMilli()),
-			data:        raw,
+			timestampMs: cdpEpochMs(evt.Metadata.Timestamp),
+			data:        evt.Data,
 		})
 		mu.Unlock()
 	}))
