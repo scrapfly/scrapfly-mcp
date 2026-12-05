@@ -14,7 +14,8 @@ permissions:
   contents: read
 
 jobs:
-  go:
+  # Formatting, go.mod and the skills sync, once, on go.mod's Go and requirements.
+  checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -23,14 +24,47 @@ jobs:
           ref: ${{ inputs.ref }}
       - uses: actions/setup-go@v5.6.0
         with:
-          go-version: "1.27.0"
+          go-version-file: go.mod
       - name: Check formatting
-        run: test -z "$(gofmt -l pkg/mcpskills pkg/server)"
+        run: |
+          out=$(gofmt -l pkg/mcpskills pkg/server)
+          if [ -n "$out" ]; then
+            echo "::error::gofmt issues:"
+            echo "$out"
+            exit 1
+          fi
       - name: Check dependencies
         run: go mod tidy -diff
+      - name: Test the skills sync
+        run: python3 -m unittest discover -s scripts/tests -t scripts/tests
+
+  # Each Go supported, with the dependency versions go.mod requires and with the newest release of each that this Go
+  # builds: a requirement the server no longer builds on fails in a lowest job, a new release it breaks on in a
+  # highest job.
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # A release (workflow_call) ships the go.mod versions: a highest job reports, it does not hold the release.
+    continue-on-error: ${{ inputs.ref != '' && matrix.dependencies == 'highest' }}
+    # Each job runs on the Go it names, never a toolchain go.mod would download.
+    env:
+      GOTOOLCHAIN: local
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every Go from go.mod's: a new Go release adds the one stable named until then.
+        go: ['1.27', 'stable']
+        dependencies: ['lowest', 'highest']
+    steps:
+      - uses: actions/checkout@v5.1.0
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-go@v5.6.0
+        with:
+          go-version: ${{ matrix.go }}
+      - if: matrix.dependencies == 'highest'
+        run: bash scripts/upgrade-dependencies.sh
       - name: Test
         run: go test ./...
       - name: Vet
         run: go vet ./...
-      - name: Test the skills sync
-        run: python3 -m unittest discover -s scripts/tests -t scripts/tests
