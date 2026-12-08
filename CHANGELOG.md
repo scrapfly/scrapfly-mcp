@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.7.1
+
+### Changed
+
+- The scrape tools' JavaScript scenario reference states the cost of a
+  `solve_captcha` step as 5 to 88 API credits per captcha, depending on its type
+  and your plan.
+- cdproto v0.161.1: the browser performance tool reads the protocol's
+  monotonic and epoch timestamps as seconds, and places each request's events
+  on one clock.
+
 ## 1.7.0
 
 ### Added
