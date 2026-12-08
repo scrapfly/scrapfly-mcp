@@ -179,6 +179,15 @@ func (r *netReq) epochMs(t cdp.MonotonicTime) float64 {
 	return r.startMs + cdpMonoMs(t) - r.monoStartMs
 }
 
+// joinHop merges a hop of the same request handled after r: the start of the earlier hop on the browser's clock, the URL, type and priority of the later one.
+func (r *netReq) joinHop(hop *netReq) {
+	if hop.monoStartMs < r.monoStartMs {
+		r.startMs, r.monoStartMs = hop.startMs, hop.monoStartMs
+	} else {
+		r.url, r.resType, r.priority = hop.url, hop.resType, hop.priority
+	}
+}
+
 // netRequests holds the collected requests by request ID.
 type netRequests map[string]*netReq
 
@@ -199,6 +208,15 @@ func (n netRequests) t0Ms() float64 {
 		return t0.startMs
 	}
 	return 0
+}
+
+// dropBefore removes the requests that arrived before at.
+func (n netRequests) dropBefore(at time.Time) {
+	for id, r := range n {
+		if r.receivedAt.Before(at) {
+			delete(n, id)
+		}
+	}
 }
 
 // observedMs is the ms from the host arrival of the first request (callStart when there is none) to readAt.
@@ -358,6 +376,7 @@ func CollectPSI(s *Session, opts PSIOptions) (*PSIReport, error) {
 	}
 
 	// 6. Navigate to the real URL — this starts the measurement.
+	navigatedAt := time.Now()
 	if _, err := s.SendCDP("Page.navigate", map[string]any{"url": targetURL}); err != nil {
 		return report, fmt.Errorf("Page.navigate to target: %w", err)
 	}
@@ -395,7 +414,8 @@ func CollectPSI(s *Session, opts PSIOptions) (*PSIReport, error) {
 	// 9. Compute everything from the collected events.
 	mu.Lock()
 	defer mu.Unlock()
-	computeMetrics(report, cfg, timelineEvents, finalMetrics, netByID, screencastFrames, domNodes, netByID.observedMs(start, time.Now()))
+	netByID.dropBefore(navigatedAt)
+	computeMetrics(report, cfg, timelineEvents, finalMetrics, netByID, screencastFrames, fallback, domNodes, netByID.observedMs(start, time.Now()))
 	applyFallback(report, fallback)
 
 	report.FetchTimeMs = int(time.Since(start).Milliseconds())
@@ -516,8 +536,7 @@ func registerCollectors(
 		if err := json.Unmarshal(params, &evt); err != nil {
 			return
 		}
-		mu.Lock()
-		netByID[string(evt.RequestID)] = &netReq{
+		r := &netReq{
 			requestID:   string(evt.RequestID),
 			url:         evt.Request.URL,
 			resType:     strings.ToLower(string(evt.Type)),
@@ -525,6 +544,13 @@ func registerCollectors(
 			monoStartMs: cdpMonoMs(evt.Timestamp),
 			receivedAt:  time.Now(),
 			priority:    string(evt.Request.InitialPriority),
+		}
+		mu.Lock()
+		// A redirect repeats the request ID.
+		if handled, ok := netByID[r.requestID]; ok {
+			handled.joinHop(r)
+		} else {
+			netByID[r.requestID] = r
 		}
 		mu.Unlock()
 	}))
@@ -738,10 +764,7 @@ func lcpCount(mu *sync.Mutex, timeline *[]performancetimeline.TimelineEvent) int
 	return n
 }
 
-// applyFallback folds in-page observer data into the report, preferring values
-// already computed from CDP events (which are anchored to the navigation t0)
-// and only filling nil slots. For longtasks, CDP and in-page may double-count
-// — we replace the list when CDP had none.
+// applyFallback fills the report's nil slots from the in-page observer data; computeMetrics already took its FCP and long tasks when the page gave its time origin and a request was collected.
 func applyFallback(report *PSIReport, fb *pageFallback) {
 	if fb == nil {
 		return
@@ -767,9 +790,7 @@ func applyFallback(report *PSIReport, fb *pageFallback) {
 		ms := int(*fb.INPMs)
 		report.Metrics.INPMs = &ms
 	}
-	// If the timeline path saw no longtasks, use the in-page list. Recompute
-	// TBT/diagnostics from it. This path handles the common case: CDP
-	// PerformanceTimeline rejected "longtask" as an unknown type.
+	// The in-page long tasks of a run computeMetrics could not place: no time origin or no request.
 	if len(fb.LongTask) > 0 && report.Diagnostics.LongTasksCount == 0 {
 		report.Diagnostics.LongTasksCount = len(fb.LongTask)
 		total := 0
@@ -816,7 +837,7 @@ func applyFallback(report *PSIReport, fb *pageFallback) {
 type pageFallback struct {
 	URL       string         `json:"url"`
 	DOMNodes  int            `json:"nodes"`
-	NavStart  float64        `json:"nav_start_ms"` // performance.timeOrigin-relative 0
+	NavStart  float64        `json:"nav_start_ms"` // performance.timeOrigin, ms since epoch
 	FCP       *float64       `json:"fcp"`
 	FP        *float64       `json:"fp"`
 	LCP       *fallbackLCP   `json:"lcp"`
@@ -835,6 +856,29 @@ type fallbackLCP struct {
 type fallbackTask struct {
 	StartMs    float64 `json:"start_ms"`
 	DurationMs float64 `json:"duration_ms"`
+}
+
+// timelineEvents gives the page's first-contentful-paint and long tasks as epoch timeline events, each kind only when have holds none.
+func (fb *pageFallback) timelineEvents(have []performancetimeline.TimelineEvent) []performancetimeline.TimelineEvent {
+	if fb == nil || fb.NavStart <= 0 {
+		return nil
+	}
+	hasFCP, hasLongTask := false, false
+	for _, e := range have {
+		hasFCP = hasFCP || e.Type == "paint" && e.Name == "first-contentful-paint"
+		hasLongTask = hasLongTask || e.Type == "longtask"
+	}
+	at := func(ms float64) cdp.TimeSinceEpoch { return cdp.TimeSinceEpoch((fb.NavStart + ms) / 1000) }
+	var out []performancetimeline.TimelineEvent
+	if !hasFCP && fb.FCP != nil {
+		out = append(out, performancetimeline.TimelineEvent{Type: "paint", Name: "first-contentful-paint", Time: at(*fb.FCP)})
+	}
+	if !hasLongTask {
+		for _, lt := range fb.LongTask {
+			out = append(out, performancetimeline.TimelineEvent{Type: "longtask", Time: at(lt.StartMs), Duration: lt.DurationMs})
+		}
+	}
+	return out
 }
 
 // fetchPageFallback runs a single Runtime.evaluate that uses
@@ -932,7 +976,7 @@ const pageFallbackScript = `(async () => {
   return JSON.stringify({
     url: location.href,
     nodes: document.querySelectorAll('*').length,
-    nav_start_ms: 0,
+    nav_start_ms: performance.timeOrigin,
     fcp: fcp ? fcp.startTime : null,
     fp:  fp  ? fp.startTime  : null,
     lcp,
@@ -953,6 +997,7 @@ func computeMetrics(
 	metrics []performance.Metric,
 	netByID netRequests,
 	frames []screenFrame,
+	fallback *pageFallback,
 	domNodes int,
 	observationMs int,
 ) {
@@ -960,6 +1005,9 @@ func computeMetrics(
 	// We convert PerformanceTimeline event times (seconds since epoch) to ms
 	// relative to the first request's timestamp.
 	t0Ms := netByID.t0Ms()
+	if t0Ms > 0 {
+		timeline = append(timeline[:len(timeline):len(timeline)], fallback.timelineEvents(timeline)...)
+	}
 
 	// --- FCP, LCP, CLS from timeline events ---
 	var fcpMs, lcpMs int
