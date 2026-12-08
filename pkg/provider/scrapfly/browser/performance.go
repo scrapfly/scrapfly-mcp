@@ -165,6 +165,7 @@ type netReq struct {
 	resType          string
 	startMs          float64   // ms since epoch: Network.EventRequestWillBeSent.wallTime, the clock of the timeline events
 	monoStartMs      float64   // Network.EventRequestWillBeSent.timestamp, the clock of the request's later events
+	hopMonoStartMs   float64   // Network.EventRequestWillBeSent.timestamp of the latest hop, the start of its TTFB
 	receivedAt       time.Time // host time the requestWillBeSent event arrived
 	endMs            float64   // ms since epoch, set on loadingFinished / loadingFailed
 	ttfbMs           float64
@@ -179,12 +180,13 @@ func (r *netReq) epochMs(t cdp.MonotonicTime) float64 {
 	return r.startMs + cdpMonoMs(t) - r.monoStartMs
 }
 
-// joinHop merges a hop of the same request handled after r: the start of the earlier hop on the browser's clock, the URL, type and priority of the later one.
+// joinHop merges a hop of the same request handled after r: the start of the earliest hop on the browser's clock, the URL, type, priority and TTFB start of the latest one.
 func (r *netReq) joinHop(hop *netReq) {
 	if hop.monoStartMs < r.monoStartMs {
 		r.startMs, r.monoStartMs = hop.startMs, hop.monoStartMs
-	} else {
-		r.url, r.resType, r.priority = hop.url, hop.resType, hop.priority
+	}
+	if hop.hopMonoStartMs > r.hopMonoStartMs {
+		r.url, r.resType, r.priority, r.hopMonoStartMs = hop.url, hop.resType, hop.priority, hop.hopMonoStartMs
 	}
 }
 
@@ -226,6 +228,22 @@ func (n netRequests) observedMs(callStart, readAt time.Time) int {
 		from = t0.receivedAt
 	}
 	return int(readAt.Sub(from).Milliseconds())
+}
+
+// measure drops the requests that arrived before navigatedAt, then fills report from what was observed up to readAt.
+func (n netRequests) measure(
+	report *PSIReport,
+	cfg presetConfig,
+	timeline []performancetimeline.TimelineEvent,
+	metrics []performance.Metric,
+	frames []screenFrame,
+	fallback *pageFallback,
+	domNodes int,
+	navigatedAt, callStart, readAt time.Time,
+) {
+	n.dropBefore(navigatedAt)
+	computeMetrics(report, cfg, timeline, metrics, n, frames, fallback, domNodes, n.observedMs(callStart, readAt))
+	applyFallback(report, fallback)
 }
 
 type screenFrame struct {
@@ -414,9 +432,7 @@ func CollectPSI(s *Session, opts PSIOptions) (*PSIReport, error) {
 	// 9. Compute everything from the collected events.
 	mu.Lock()
 	defer mu.Unlock()
-	netByID.dropBefore(navigatedAt)
-	computeMetrics(report, cfg, timelineEvents, finalMetrics, netByID, screencastFrames, fallback, domNodes, netByID.observedMs(start, time.Now()))
-	applyFallback(report, fallback)
+	netByID.measure(report, cfg, timelineEvents, finalMetrics, screencastFrames, fallback, domNodes, navigatedAt, start, time.Now())
 
 	report.FetchTimeMs = int(time.Since(start).Milliseconds())
 	report.Score, report.Ratings = scoreAndRate(report.Metrics, report.Preset)
@@ -537,16 +553,17 @@ func registerCollectors(
 			return
 		}
 		r := &netReq{
-			requestID:   string(evt.RequestID),
-			url:         evt.Request.URL,
-			resType:     strings.ToLower(string(evt.Type)),
-			startMs:     cdpEpochMs(evt.WallTime),
-			monoStartMs: cdpMonoMs(evt.Timestamp),
-			receivedAt:  time.Now(),
-			priority:    string(evt.Request.InitialPriority),
+			requestID:      string(evt.RequestID),
+			url:            evt.Request.URL,
+			resType:        strings.ToLower(string(evt.Type)),
+			startMs:        cdpEpochMs(evt.WallTime),
+			monoStartMs:    cdpMonoMs(evt.Timestamp),
+			hopMonoStartMs: cdpMonoMs(evt.Timestamp),
+			receivedAt:     time.Now(),
+			priority:       string(evt.Request.InitialPriority),
 		}
 		mu.Lock()
-		// A redirect repeats the request ID.
+		// A later hop of the same request ID joins the collected request.
 		if handled, ok := netByID[r.requestID]; ok {
 			handled.joinHop(r)
 		} else {
@@ -567,9 +584,8 @@ func registerCollectors(
 			return
 		}
 		if evt.Response != nil {
-			// TTFB = responseReceived.timestamp - requestWillBeSent.timestamp.
-			// Close enough to per-resource TTFB for waterfall purposes.
-			r.ttfbMs = cdpMonoMs(evt.Timestamp) - r.monoStartMs
+			// TTFB = responseReceived.timestamp - the latest hop's requestWillBeSent.timestamp.
+			r.ttfbMs = cdpMonoMs(evt.Timestamp) - r.hopMonoStartMs
 			r.fromCache = evt.Response.FromDiskCache || evt.Response.FromServiceWorker
 			if evt.Response.Timing != nil {
 				// Prefer authoritative protocol timing if available.
@@ -651,14 +667,14 @@ func registerCollectors(
 
 // waitForQuietLoad blocks until the page is ready for metric computation.
 //
-// Exit conditions (whichever happens first):
+// It waits at least 5s after the navigation and 5s after the first LCP candidate, then exits on
+// whichever of these happens first:
 //  1. loadEventFired + 2s of no new LCP events + no new in-flight requests.
 //  2. domContentLoadedEventFired + 3s of network idle (≤2 in-flight) — slow
 //     pages where some resources hang past loadEventFired still reach this.
 //  3. budgetMs elapsed.
 //
-// Returns true if we exited via a completion signal (1 or 2), false on budget
-// timeout. A warning is appended for partial-data cases.
+// On budget timeout it appends a warning to report.
 func waitForQuietLoad(
 	loadFired, domLoaded <-chan struct{},
 	mu *sync.Mutex,
@@ -672,11 +688,12 @@ func waitForQuietLoad(
 	settlePoll := 200 * time.Millisecond
 	lcpQuiet := 2 * time.Second
 	netIdleFallback := 3 * time.Second
-	// TTI needs a 5s post-FCP quiet window to be computable. Guarantee a
-	// minimum 5s observation window from navigation start so fast pages don't
-	// return with tti_ms=null just because we measured too early.
+	// The wait lasts at least minObservation after the navigation and ttiQuiet after the first LCP candidate.
 	minObservation := 5 * time.Second
+	ttiQuiet := 5 * time.Second
 	startedAt := time.Now()
+	lcpAtStart := lcpCount(mu, timeline)
+	var firstLCPAt time.Time
 
 	var loadSeen, domSeen bool
 
@@ -717,9 +734,10 @@ func waitForQuietLoad(
 		case <-time.After(settlePoll):
 		}
 
-		// Don't exit until minObservation has elapsed, even if the page is
-		// fully loaded — needed so TTI's 5s quiet window can be detected.
-		if time.Since(startedAt) < minObservation {
+		if firstLCPAt.IsZero() && lcpCount(mu, timeline) > lcpAtStart {
+			firstLCPAt = time.Now()
+		}
+		if time.Since(startedAt) < minObservation || !firstLCPAt.IsZero() && time.Since(firstLCPAt) < ttiQuiet {
 			continue
 		}
 
@@ -764,7 +782,7 @@ func lcpCount(mu *sync.Mutex, timeline *[]performancetimeline.TimelineEvent) int
 	return n
 }
 
-// applyFallback fills the report's nil slots from the in-page observer data; computeMetrics already took its FCP and long tasks when the page gave its time origin and a request was collected.
+// applyFallback fills the report's nil slots from the in-page observer data; computeMetrics already took its paints and long tasks when the page gave its time origin and a request was collected.
 func applyFallback(report *PSIReport, fb *pageFallback) {
 	if fb == nil {
 		return
@@ -773,9 +791,11 @@ func applyFallback(report *PSIReport, fb *pageFallback) {
 		ms := int(*fb.FCP)
 		report.Metrics.FCPMs = &ms
 	}
-	if report.Metrics.LCPMs == nil && fb.LCP != nil {
-		ms := int(fb.LCP.TimeMs)
-		report.Metrics.LCPMs = &ms
+	if fb.LCP != nil {
+		if report.Metrics.LCPMs == nil {
+			ms := int(fb.LCP.TimeMs)
+			report.Metrics.LCPMs = &ms
+		}
 		if report.Metrics.LCPElement == "" {
 			report.Metrics.LCPElement = fb.LCP.Element
 		}
@@ -858,20 +878,25 @@ type fallbackTask struct {
 	DurationMs float64 `json:"duration_ms"`
 }
 
-// timelineEvents gives the page's first-contentful-paint and long tasks as epoch timeline events, each kind only when have holds none.
-func (fb *pageFallback) timelineEvents(have []performancetimeline.TimelineEvent) []performancetimeline.TimelineEvent {
+// missingEvents gives the page's first-contentful-paint, largest-contentful-paint and long tasks as epoch timeline events, each kind only when have holds none (an LCP from the page's time origin on).
+func (fb *pageFallback) missingEvents(have []performancetimeline.TimelineEvent) []performancetimeline.TimelineEvent {
 	if fb == nil || fb.NavStart <= 0 {
 		return nil
 	}
-	hasFCP, hasLongTask := false, false
+	hasFCP, hasLCP, hasLongTask := false, false, false
 	for _, e := range have {
 		hasFCP = hasFCP || e.Type == "paint" && e.Name == "first-contentful-paint"
+		hasLCP = hasLCP || e.Type == "largest-contentful-paint" && cdpEpochMs(e.Time) >= fb.NavStart
 		hasLongTask = hasLongTask || e.Type == "longtask"
 	}
 	at := func(ms float64) cdp.TimeSinceEpoch { return cdp.TimeSinceEpoch((fb.NavStart + ms) / 1000) }
 	var out []performancetimeline.TimelineEvent
 	if !hasFCP && fb.FCP != nil {
 		out = append(out, performancetimeline.TimelineEvent{Type: "paint", Name: "first-contentful-paint", Time: at(*fb.FCP)})
+	}
+	if !hasLCP && fb.LCP != nil {
+		out = append(out, performancetimeline.TimelineEvent{Type: "largest-contentful-paint", Time: at(fb.LCP.TimeMs),
+			LcpDetails: &performancetimeline.LargestContentfulPaint{RenderTime: at(fb.LCP.TimeMs), Size: fb.LCP.SizePx, URL: fb.LCP.URL}})
 	}
 	if !hasLongTask {
 		for _, lt := range fb.LongTask {
@@ -1006,7 +1031,7 @@ func computeMetrics(
 	// relative to the first request's timestamp.
 	t0Ms := netByID.t0Ms()
 	if t0Ms > 0 {
-		timeline = append(timeline[:len(timeline):len(timeline)], fallback.timelineEvents(timeline)...)
+		timeline = append(timeline[:len(timeline):len(timeline)], fallback.missingEvents(timeline)...)
 	}
 
 	// --- FCP, LCP, CLS from timeline events ---
@@ -1031,9 +1056,7 @@ func computeMetrics(
 				if ms > 0 && (!lcpSet || ms > lcpMs) {
 					lcpMs = ms
 					lcpSet = true
-					if report.Metrics.LCPURL == "" {
-						report.Metrics.LCPURL = e.LcpDetails.URL
-					}
+					report.Metrics.LCPURL = e.LcpDetails.URL
 				}
 			}
 		case "layout-shift":
