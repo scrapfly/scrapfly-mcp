@@ -163,9 +163,10 @@ type netReq struct {
 	requestID        string
 	url              string
 	resType          string
-	startMs          float64 // ms since epoch: Network.EventRequestWillBeSent.wallTime, the clock of the timeline events
-	monoStartMs      float64 // Network.EventRequestWillBeSent.timestamp, the clock of the request's later events
-	endMs            float64 // ms since epoch, set on loadingFinished / loadingFailed
+	startMs          float64   // ms since epoch: Network.EventRequestWillBeSent.wallTime, the clock of the timeline events
+	monoStartMs      float64   // Network.EventRequestWillBeSent.timestamp, the clock of the request's later events
+	receivedAt       time.Time // host time the requestWillBeSent event arrived
+	endMs            float64   // ms since epoch, set on loadingFinished / loadingFailed
 	ttfbMs           float64
 	transferBytes    int64 // exact byte count; KB derived at output time
 	fromCache        bool
@@ -176,6 +177,37 @@ type netReq struct {
 // epochMs places a monotonic timestamp of this request's events on the epoch clock of startMs.
 func (r *netReq) epochMs(t cdp.MonotonicTime) float64 {
 	return r.startMs + cdpMonoMs(t) - r.monoStartMs
+}
+
+// netRequests holds the collected requests by request ID.
+type netRequests map[string]*netReq
+
+// first is the request with the lowest startMs, nil when there is none.
+func (n netRequests) first() *netReq {
+	var t0 *netReq
+	for _, r := range n {
+		if t0 == nil || r.startMs < t0.startMs {
+			t0 = r
+		}
+	}
+	return t0
+}
+
+// t0Ms is the startMs of the first request, 0 when there is none.
+func (n netRequests) t0Ms() float64 {
+	if t0 := n.first(); t0 != nil {
+		return t0.startMs
+	}
+	return 0
+}
+
+// observedMs is the ms from the host arrival of the first request (callStart when there is none) to readAt.
+func (n netRequests) observedMs(callStart, readAt time.Time) int {
+	from := callStart
+	if t0 := n.first(); t0 != nil {
+		from = t0.receivedAt
+	}
+	return int(readAt.Sub(from).Milliseconds())
 }
 
 type screenFrame struct {
@@ -273,7 +305,7 @@ func CollectPSI(s *Session, opts PSIOptions) (*PSIReport, error) {
 	var mu sync.Mutex
 	var timelineEvents []performancetimeline.TimelineEvent
 	var finalMetrics []performance.Metric
-	netByID := map[string]*netReq{}
+	netByID := netRequests{}
 	var screencastFrames []screenFrame
 	loadFired := make(chan struct{}, 1)
 	domLoaded := make(chan struct{}, 1)
@@ -363,7 +395,7 @@ func CollectPSI(s *Session, opts PSIOptions) (*PSIReport, error) {
 	// 9. Compute everything from the collected events.
 	mu.Lock()
 	defer mu.Unlock()
-	computeMetrics(report, cfg, timelineEvents, finalMetrics, netByID, screencastFrames, domNodes, int(time.Since(start).Milliseconds()))
+	computeMetrics(report, cfg, timelineEvents, finalMetrics, netByID, screencastFrames, domNodes, netByID.observedMs(start, time.Now()))
 	applyFallback(report, fallback)
 
 	report.FetchTimeMs = int(time.Since(start).Milliseconds())
@@ -435,7 +467,7 @@ func registerCollectors(
 	mu *sync.Mutex,
 	timeline *[]performancetimeline.TimelineEvent,
 	finalMetrics *[]performance.Metric,
-	netByID map[string]*netReq,
+	netByID netRequests,
 	screencastFrames *[]screenFrame,
 	loadFired chan<- struct{},
 	domLoaded chan<- struct{},
@@ -491,6 +523,7 @@ func registerCollectors(
 			resType:     strings.ToLower(string(evt.Type)),
 			startMs:     cdpEpochMs(evt.WallTime),
 			monoStartMs: cdpMonoMs(evt.Timestamp),
+			receivedAt:  time.Now(),
 			priority:    string(evt.Request.InitialPriority),
 		}
 		mu.Unlock()
@@ -604,7 +637,7 @@ func waitForQuietLoad(
 	loadFired, domLoaded <-chan struct{},
 	mu *sync.Mutex,
 	timeline *[]performancetimeline.TimelineEvent,
-	netByID map[string]*netReq,
+	netByID netRequests,
 	budgetMs int,
 	report *PSIReport,
 ) {
@@ -918,7 +951,7 @@ func computeMetrics(
 	cfg presetConfig,
 	timeline []performancetimeline.TimelineEvent,
 	metrics []performance.Metric,
-	netByID map[string]*netReq,
+	netByID netRequests,
 	frames []screenFrame,
 	domNodes int,
 	observationMs int,
@@ -926,12 +959,7 @@ func computeMetrics(
 	// Find navigation anchor: earliest request is ~t0 for our relative timing.
 	// We convert PerformanceTimeline event times (seconds since epoch) to ms
 	// relative to the first request's timestamp.
-	var t0Ms float64 = 0
-	for _, r := range netByID {
-		if t0Ms == 0 || r.startMs < t0Ms {
-			t0Ms = r.startMs
-		}
-	}
+	t0Ms := netByID.t0Ms()
 
 	// --- FCP, LCP, CLS from timeline events ---
 	var fcpMs, lcpMs int
@@ -1061,7 +1089,7 @@ func computeMetrics(
 // computeTTI scans forward from FCP for the first 5s window where (a) no
 // longtask is active at any instant, and (b) in-flight request count stays ≤ 2.
 // If no such window exists before max(longtask end, last response), returns 0.
-func computeTTI(fcpMs int, longTasks []struct{ startMs, durMs int }, netByID map[string]*netReq, t0Ms float64, observationEndMs int) int {
+func computeTTI(fcpMs int, longTasks []struct{ startMs, durMs int }, netByID netRequests, t0Ms float64, observationEndMs int) int {
 	// Build sorted event list: longtask start/end, request start/end.
 	var ltEdges, netEdges []edge
 	var horizon int
@@ -1071,8 +1099,8 @@ func computeTTI(fcpMs int, longTasks []struct{ startMs, durMs int }, netByID map
 			horizon = lt.startMs + lt.durMs
 		}
 	}
-	// observationEndMs is passed in explicitly from the caller (wall-clock
-	// duration of the measurement run). This is more accurate than inferring
+	// observationEndMs is passed in explicitly from the caller (netRequests.observedMs:
+	// from t0's host arrival to the read of the collected events). This is more accurate than inferring
 	// from the last network edge, because a page might have no network
 	// activity for the last 2s of observation — we still saw that quiet.
 	observationEnd := observationEndMs
@@ -1405,15 +1433,10 @@ func histDistance(a, b [48]uint32) uint64 {
 
 // ── Resource waterfall ─────────────────────────────────────────────────────
 
-func buildResourceReport(netByID map[string]*netReq, fcpMs int, fcpSet bool) ResourceReport {
+func buildResourceReport(netByID netRequests, fcpMs int, fcpSet bool) ResourceReport {
 	out := ResourceReport{ByType: map[string]TypeStats{}}
 	// Find navigation anchor.
-	var t0Ms float64 = 0
-	for _, r := range netByID {
-		if t0Ms == 0 || r.startMs < t0Ms {
-			t0Ms = r.startMs
-		}
-	}
+	t0Ms := netByID.t0Ms()
 	typeDurSum := map[string]int{} // for AvgMs computation after the loop
 	for _, r := range netByID {
 		dur := 0
