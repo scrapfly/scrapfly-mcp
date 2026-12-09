@@ -23,22 +23,27 @@ import (
 // and params. It records the target_url it was connected with and the methods it was sent.
 type fakeBrowser struct {
 	answer func(method string, params json.RawMessage) string
+	// rest is the body of the answer to a request that is no websocket upgrade.
+	rest string
 
 	mu        sync.Mutex
 	targetURL string
+	upgrade   *http.Request
 	methods   []string
 }
 
-// serve starts the browser; a request that is no websocket upgrade gets an empty 200.
+// serve starts the browser; a request that is no websocket upgrade gets a 200 with rest.
 func (b *fakeBrowser) serve(t *testing.T) *httptest.Server {
 	t.Helper()
 	upgrader := websocket.Upgrader{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !websocket.IsWebSocketUpgrade(r) {
+			_, _ = io.WriteString(w, b.rest)
 			return
 		}
 		b.mu.Lock()
 		b.targetURL = r.URL.Query().Get("target_url")
+		b.upgrade = r.Clone(context.Background())
 		b.mu.Unlock()
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
@@ -75,6 +80,13 @@ func (b *fakeBrowser) sent(method string) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return slices.Contains(b.methods, method)
+}
+
+// dialed is the WebSocket upgrade request the browser was connected with, nil before one.
+func (b *fakeBrowser) dialed() *http.Request {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.upgrade
 }
 
 func (b *fakeBrowser) routedFor() string {

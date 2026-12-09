@@ -37,6 +37,20 @@ func redactWSURL(wsURL string) string {
 	return u.String()
 }
 
+// dialCloudBrowser connects to the Cloud Browser session config opens, with the provider's TLS settings and the
+// Authorization header config.BasicAuth asks for, logging the redacted URL after logPrefix. It returns the connection
+// and the URL it dialed.
+func (p *ScrapflyToolProvider) dialCloudBrowser(ctx context.Context, client *scrapfly.Client, config *scrapfly.CloudBrowserConfig, handshakeTimeout time.Duration, logPrefix string) (*websocket.Conn, string, error) {
+	wsURL := client.CloudBrowser(config)
+	p.logger.Printf("%s %s", logPrefix, redactWSURL(wsURL))
+	dialer := websocket.Dialer{
+		TLSClientConfig:  &tls.Config{InsecureSkipVerify: p.InsecureSkipTLSVerify},
+		HandshakeTimeout: handshakeTimeout,
+	}
+	conn, _, err := dialer.DialContext(ctx, wsURL, client.CloudBrowserHeader(config))
+	return conn, wsURL, err
+}
+
 // antibotToolOverride holds a schema override and optional description for antibot tools
 // whose schemas Chrome returns as empty.
 type antibotToolOverride struct {
@@ -168,21 +182,15 @@ func (p *ScrapflyToolProvider) CloudBrowserOpen(
 		VaultKey:    input.VaultKey,
 		// Route the session for the page it opens.
 		TargetURL: input.URL,
+		BasicAuth: p.BrowserBasicAuth,
 	}
-	wsURL := client.CloudBrowser(browserConfig)
-	p.logger.Printf("cloud_browser_open: connecting to %s", redactWSURL(wsURL))
-
 	// Connect via WebSocket CDP. The handshake covers the full server-side
 	// allocation of a Cloud Browser, not just the socket upgrade. Against a
 	// warm pool that is sub-second; when nothing is free a browser has to be
 	// started first, and on a pool with nothing warm at all
 	// it can take 30s+. 60s gives cold paths room without holding clients
 	// hostage if the cluster is genuinely down.
-	dialer := websocket.Dialer{
-		TLSClientConfig:  &tls.Config{InsecureSkipVerify: p.InsecureSkipTLSVerify},
-		HandshakeTimeout: 60 * time.Second,
-	}
-	conn, _, err := dialer.Dial(wsURL, nil)
+	conn, wsURL, err := p.dialCloudBrowser(ctx, client, browserConfig, 60*time.Second, "cloud_browser_open: connecting to")
 	if err != nil {
 		p.logger.Printf("cloud_browser_open: WebSocket connect failed: %v", err)
 		return ToolErrFromError("cloud_browser_open", fmt.Errorf("browser connection failed: %w", err)), nil, nil
@@ -716,16 +724,11 @@ func (p *ScrapflyToolProvider) BrowserUnblock(
 	// Step 2: Connect to the unblock browser over the Cloud Browser CDP endpoint
 	// the client builds, not the session's ws_url, so it matches cloud_browser_open.
 	browserConfig := &scrapfly.CloudBrowserConfig{
-		Session: result.SessionID,
-		Timeout: timeout,
+		Session:   result.SessionID,
+		Timeout:   timeout,
+		BasicAuth: p.BrowserBasicAuth,
 	}
-	internalWSURL := client.CloudBrowser(browserConfig)
-	p.logger.Printf("[browser_unblock] Step 2: connecting CDP WebSocket to %s", redactWSURL(internalWSURL))
-	dialer := websocket.Dialer{
-		TLSClientConfig:  &tls.Config{InsecureSkipVerify: p.InsecureSkipTLSVerify},
-		HandshakeTimeout: 15 * time.Second,
-	}
-	conn, _, err := dialer.Dial(internalWSURL, nil)
+	conn, _, err := p.dialCloudBrowser(ctx, client, browserConfig, 15*time.Second, "[browser_unblock] Step 2: connecting CDP WebSocket to")
 	if err != nil {
 		p.logger.Printf("[browser_unblock] Step 2 FAILED: %v", err)
 		return ToolErrFromError("browser_unblock", fmt.Errorf("browser connection failed: %w", err)), nil, nil

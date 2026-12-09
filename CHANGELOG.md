@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `-browser-basic-auth` (env `SCRAPFLY_BROWSER_BASIC_AUTH`): `cloud_browser_open` and `browser_unblock` connect to the
+  Cloud Browser with the API key in an `Authorization: Basic` header instead of the `api_key` query parameter.
+
+### Fixed
+
+- The browser performance tool measures its lab metrics from the page's first request: requests sent before the
+  navigation are left out, and the hops of a redirect count as one request whose TTFB starts at its last hop.
+- The browser performance tool places the first contentful paint and long tasks the page itself observed on the same
+  clock as the requests when the protocol reports none.
+- The browser performance tool waits at least 5 seconds after the navigation and 5 seconds after the first LCP
+  candidate before it reads the metrics.
+
 ## 1.7.1
 
 ### Changed

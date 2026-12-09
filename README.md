@@ -508,6 +508,7 @@ You can run the Scrapfly MCP server locally or self-host it.
 | `-browser-host <url>` | Cloud Browser host. By default the API host with `api.` replaced by `browser.` when `-host` is set, else `https://browser.scrapfly.io`. |
 | `-allow-remote` | Server-key HTTP mode only: permit binding a non-loopback interface. That mode performs no per-caller authentication — every request uses the baked-in key — so only enable this behind your own auth proxy. |
 | `-verify-ssl` | Verify TLS certificates on outbound calls (default `true`). Set `false` only when targeting a host that serves a self-signed certificate. |
+| `-browser-basic-auth` | Send the API key of a Cloud Browser session in an `Authorization: Basic` header instead of the `api_key` query parameter of its CDP URL (default `false`). |
 
 ### Environment Variables
 
@@ -519,6 +520,7 @@ You can run the Scrapfly MCP server locally or self-host it.
 | `SCRAPFLY_BROWSER_HOST` | The env equivalent of `-browser-host`. |
 | `SCRAPFLY_ALLOW_REMOTE` | `1`/`true` is the env equivalent of `-allow-remote`. |
 | `SCRAPFLY_VERIFY_SSL` | `0`/`false` is the env equivalent of `-verify-ssl=false`. |
+| `SCRAPFLY_BROWSER_BASIC_AUTH` | `1`/`true` enables `-browser-basic-auth` when the flag is not given; an explicit flag wins. |
 
 Per-request key: start the server **without** a baked-in key (`-http` only) and
 each caller supplies their own key per request — as `Authorization: Bearer <key>`,

@@ -17,12 +17,13 @@ import (
 )
 
 var (
-	httpAddr      = flag.String("http", "", "if set, use streamable HTTP at this address (include port number, eg 127.0.0.1:1423), instead of stdin/stdout")
-	apiKey        = flag.String("apikey", "", "if set, use this API key, instead of the one in the environment variable")
-	apiHost       = flag.String("host", "", "if set, override the Scrapfly API host. Falls back to SCRAPFLY_API_HOST env var, then to the SDK default https://api.scrapfly.io.")
-	browserHost   = flag.String("browser-host", "", "if set, override the Scrapfly Cloud Browser host. Falls back to SCRAPFLY_BROWSER_HOST env var, then derives from -host by replacing the leading 'api.' with 'browser.', then to the SDK default https://browser.scrapfly.io.")
-	verifySSLFlag = flag.Bool("verify-ssl", true, "verify TLS certificates on outbound calls. Set false ONLY when targeting a host serving a self-signed certificate. Falls back to SCRAPFLY_VERIFY_SSL env var (`0`/`false` to disable).")
-	allowRemote   = flag.Bool("allow-remote", false, "server-key HTTP mode only: allow binding a non-loopback interface. That mode has no per-caller authentication — every request uses the baked-in API key — so bind loopback unless you front it with your own auth. Falls back to SCRAPFLY_ALLOW_REMOTE env var.")
+	httpAddr         = flag.String("http", "", "if set, use streamable HTTP at this address (include port number, eg 127.0.0.1:1423), instead of stdin/stdout")
+	apiKey           = flag.String("apikey", "", "if set, use this API key, instead of the one in the environment variable")
+	apiHost          = flag.String("host", "", "if set, override the Scrapfly API host. Falls back to SCRAPFLY_API_HOST env var, then to the SDK default https://api.scrapfly.io.")
+	browserHost      = flag.String("browser-host", "", "if set, override the Scrapfly Cloud Browser host. Falls back to SCRAPFLY_BROWSER_HOST env var, then derives from -host by replacing the leading 'api.' with 'browser.', then to the SDK default https://browser.scrapfly.io.")
+	verifySSLFlag    = flag.Bool("verify-ssl", true, "verify TLS certificates on outbound calls. Set false ONLY when targeting a host serving a self-signed certificate. Falls back to SCRAPFLY_VERIFY_SSL env var (`0`/`false` to disable).")
+	browserBasicAuth = flag.Bool("browser-basic-auth", false, "send the API key of a Cloud Browser session in an Authorization: Basic header instead of the api_key query parameter of its CDP URL. Falls back to SCRAPFLY_BROWSER_BASIC_AUTH env var (`1`/`true` to enable).")
+	allowRemote      = flag.Bool("allow-remote", false, "server-key HTTP mode only: allow binding a non-loopback interface. That mode has no per-caller authentication — every request uses the baked-in API key — so bind loopback unless you front it with your own auth. Falls back to SCRAPFLY_ALLOW_REMOTE env var.")
 )
 
 // isLoopbackHost reports whether h is a loopback address or "localhost".
@@ -51,6 +52,16 @@ func normalizeServerKeyBind(addr string, allowRemote bool) (string, error) {
 		return "", fmt.Errorf("refusing to bind server-key HTTP mode to %s: this mode has no authentication and would expose the API key to anyone who can reach the port; bind 127.0.0.1, or pass -allow-remote to override", addr)
 	}
 	return addr, nil
+}
+
+// browserBasicAuthEnabled decides whether the Cloud Browser key goes in a Basic
+// header: an explicitly set -browser-basic-auth wins, otherwise env "1"/"true"
+// enables it. Default off.
+func browserBasicAuthEnabled(flagValue, flagSet bool, env string) bool {
+	if flagSet {
+		return flagValue
+	}
+	return env == "1" || env == "true" || env == "True"
 }
 
 // deriveBrowserHostFromAPI returns the Cloud Browser host implied by an
@@ -172,6 +183,9 @@ func main() {
 	// Keep TLS verification on for the Cloud Browser CDP dial unless the
 	// operator asked to disable it for a self-signed host.
 	scrapflyToolProvider.InsecureSkipTLSVerify = !verify
+	basicAuthSet := false
+	flag.Visit(func(f *flag.Flag) { basicAuthSet = basicAuthSet || f.Name == "browser-basic-auth" })
+	scrapflyToolProvider.BrowserBasicAuth = browserBasicAuthEnabled(*browserBasicAuth, basicAuthSet, os.Getenv("SCRAPFLY_BROWSER_BASIC_AUTH"))
 	// info_api_key returns the operator credential; expose it only when the
 	// caller already holds that key — stdio (local client) or per-request HTTP
 	// auth (caller presents their own) — never in server-key HTTP mode.

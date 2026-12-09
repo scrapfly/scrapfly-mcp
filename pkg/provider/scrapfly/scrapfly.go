@@ -32,6 +32,11 @@ type ScrapflyToolProvider struct {
 	// refused and the api/vault keys on the wss URL stay protected.
 	InsecureSkipTLSVerify bool
 
+	// BrowserBasicAuth sends the API key of a Cloud Browser CDP dial in an
+	// Authorization: Basic header instead of the api_key query parameter.
+	// Mirrors the binary's -browser-basic-auth.
+	BrowserBasicAuth bool
+
 	// ExposeAPIKeyTool registers info_api_key, which returns the operator
 	// credential. Left off in server-key HTTP mode, where any reachable
 	// client would otherwise read the server's key back.
