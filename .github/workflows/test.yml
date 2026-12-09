@@ -27,7 +27,7 @@ jobs:
           go-version-file: go.mod
       - name: Check formatting
         run: |
-          out=$(gofmt -l pkg/mcpskills pkg/server)
+          out=$(gofmt -l .)
           if [ -n "$out" ]; then
             echo "::error::gofmt issues:"
             echo "$out"

@@ -27,6 +27,7 @@ test: ## Run Go tests
 
 generate-antibot-schemas: ## Regenerate antibot tool schemas from browser_protocol.json
 	python3 pkg/provider/scrapfly/gen_antibot_schemas.py browser_protocol.json > pkg/provider/scrapfly/antibot_schemas_gen.go
+	gofmt -w pkg/provider/scrapfly/antibot_schemas_gen.go
 	@echo "Generated pkg/provider/scrapfly/antibot_schemas_gen.go"
 
 generate-docs: ## Generate Go documentation
