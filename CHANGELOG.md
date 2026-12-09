@@ -1,11 +1,15 @@
 # Changelog
 
-## Unreleased
+## 1.8.0
 
 ### Added
 
 - `-browser-basic-auth` (env `SCRAPFLY_BROWSER_BASIC_AUTH`): `cloud_browser_open` and `browser_unblock` connect to the
   Cloud Browser with the API key in an `Authorization: Basic` header instead of the `api_key` query parameter.
+
+### Changed
+
+- Built on go-scrapfly v1.11.0, up from v1.10.0.
 
 ### Fixed
 
