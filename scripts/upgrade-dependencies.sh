@@ -22,7 +22,7 @@ while read -r mod current; do
   for ver in $(printf '%s\n' "$releases" | { grep -v -- '-' || true; } | sort -rV); do
     # Never below the version the build list already holds.
     newer "${ver#v}" "${current#v}" || break
-    need=$(curl -fsS --retry 3 --retry-all-errors --max-time 30 "$proxy/$escaped/@v/$ver.mod" | awk '$1 == "go" {print $2; exit}')
+    need=$(curl -fsS --retry 3 --retry-all-errors --max-time 30 "$proxy/$escaped/@v/$ver.mod" | awk '$1 == "go" && !found {print $2; found = 1}')
     if [ -z "$need" ] || ! newer "$need" "$have"; then
       targets+=("$mod@$ver")
       break
