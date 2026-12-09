@@ -4,6 +4,9 @@ Generates antibot_schemas_gen.go from browser_protocol.json.
 
 Usage:
     python3 gen_antibot_schemas.py /path/to/browser_protocol.json > antibot_schemas_gen.go
+    gofmt -w antibot_schemas_gen.go
+
+make generate-antibot-schemas runs both steps.
 
 This reads the Antibot domain from the CDP protocol definition and generates
 Go code with MCP tool schema overrides for each command.
