@@ -5265,102 +5265,6 @@
                             "type": "string"
                         }
                     ]
-                },
-                {
-                    "id": "TlsSession",
-                    "description": "One cached TLS session, as exportTlsSessions returns it and importTlsSessions\ntakes it. [Scrapfly extension]\n\nexportTlsSessions emits the canonical form: every optional field is omitted\nwhen importTlsSessions would derive that exact value from what remains, so\none cache entry always gives the same record, and export(import(record))\nreturns the record unchanged. An entry that is not at the defaults still\nspells out what it is keyed by. A record that spells a default out is still\naccepted; it comes back canonical, not verbatim.\n\nThere is no `alpn` property: the negotiated ALPN is part of `session` and\nsurvives the round trip with it.",
-                    "experimental": true,
-                    "type": "object",
-                    "properties": [
-                        {
-                            "name": "host",
-                            "description": "Host the session belongs to. Must not be empty.",
-                            "type": "string"
-                        },
-                        {
-                            "name": "port",
-                            "description": "Defaults to 443 when omitted.",
-                            "optional": true,
-                            "type": "integer"
-                        },
-                        {
-                            "name": "topFrameSite",
-                            "description": "Origin whose site keys the connection partition. Omit for a top-level\nnavigation to `host`; pass the top frame's origin for a subresource, or\nthe session is filed under a partition the request will not look in.\nOmitted on export when the site is the one derived from `host`.",
-                            "optional": true,
-                            "type": "string"
-                        },
-                        {
-                            "name": "isCrossSite",
-                            "description": "True when the session was cached for a frame cross-site to topFrameSite.\nThe partition key carries this bit, so a third-party row re-imported\nwithout it lands in the first-party partition instead of its own. Sent\non export only alongside topFrameSite: the two are one value.",
-                            "optional": true,
-                            "type": "boolean"
-                        },
-                        {
-                            "name": "nonce",
-                            "description": "Nonce of the partition key, as 32 hex characters. Only an anonymous\niframe or a fenced frame has one, and it only matches inside the browser\nrun that minted it; a nonced row re-imported without it becomes\nresumable by the very top-level page the nonce isolates it from.",
-                            "optional": true,
-                            "type": "string"
-                        },
-                        {
-                            "name": "networkIsolationPartition",
-                            "description": "Isolation partition of the partition key: \"general\" (the default,\neverything a page fetches), \"protectedAudienceSellerWorklet\",\n\"fedCmUncredentialedRequests\" or \"dnsOverHttps\". Omitted on export when\nit is \"general\".",
-                            "optional": true,
-                            "type": "string"
-                        },
-                        {
-                            "name": "privacyMode",
-                            "description": "Credentials mode the session was negotiated under: \"disabled\" (the\ndefault, credentials sent), \"enabled\", \"enabledWithoutClientCerts\" or\n\"enabledPartitionedStateAllowed\". Part of the cache key: a credentialed\nconnection must not resume a session minted without credentials. Omitted\non export when it is \"disabled\".",
-                            "optional": true,
-                            "type": "string"
-                        },
-                        {
-                            "name": "sessionUsage",
-                            "description": "\"destination\" (the default, a session with the host itself) or \"proxy\"\n(a session negotiated with a proxy rather than with the host).\nOmitted on export when it is \"destination\".",
-                            "optional": true,
-                            "type": "string"
-                        },
-                        {
-                            "name": "destIpAddress",
-                            "description": "Destination IP the row is pinned to. Only ever set when the session used\nan RSA key exchange, which TLS 1.3 never does, so it is absent for\neverything minted today.",
-                            "optional": true,
-                            "type": "string"
-                        },
-                        {
-                            "name": "ietfTlsId",
-                            "description": "IETF id of the negotiated version (772 = TLS 1.3). Export only.",
-                            "optional": true,
-                            "type": "integer"
-                        },
-                        {
-                            "name": "validUntil",
-                            "description": "Unix seconds after which the session no longer resumes. Export only.",
-                            "optional": true,
-                            "type": "number"
-                        },
-                        {
-                            "name": "session",
-                            "description": "The serialized session, base64. Opaque: pass it back as exported.",
-                            "type": "string"
-                        },
-                        {
-                            "name": "transport",
-                            "description": "The cache the session lives in: \"tcp\" (the default, TLS over TCP) or\n\"quic\", the one importTlsSessions files the row in. Omitted on export\nwhen it is \"tcp\".",
-                            "optional": true,
-                            "type": "string"
-                        },
-                        {
-                            "name": "quicTransportParameters",
-                            "description": "QUIC only, required to import one: base64 of the server's transport\nparameters (RFC 9000 section 18), which a resumed connection starts from.",
-                            "optional": true,
-                            "type": "string"
-                        },
-                        {
-                            "name": "quicApplicationState",
-                            "description": "QUIC only: base64 of the server's HTTP/3 SETTINGS, which 0-RTT resumes\nagainst. Without them the session resumes without early data.",
-                            "optional": true,
-                            "type": "string"
-                        }
-                    ]
                 }
             ],
             "commands": [
@@ -5805,103 +5709,6 @@
                             "name": "errorMessage",
                             "optional": true,
                             "type": "string"
-                        }
-                    ]
-                },
-                {
-                    "name": "flushProfile",
-                    "description": "Writes the profile state held in memory to disk. Cookies are on disk when it\nreplies; the writes of DOM storage and of the HTTP server properties are\nstarted and may still be running.",
-                    "experimental": true,
-                    "parameters": [
-                        {
-                            "name": "browserContextId",
-                            "description": "BrowserContext to flush. When omitted, default browser context is used.",
-                            "optional": true,
-                            "$ref": "BrowserContextID"
-                        }
-                    ],
-                    "returns": [
-                        {
-                            "name": "cookieCount",
-                            "description": "Number of cookies in the cookie store when it was flushed.",
-                            "type": "integer"
-                        },
-                        {
-                            "name": "localStorageOriginCount",
-                            "description": "Always 0: localStorage origins are not counted.",
-                            "type": "integer"
-                        },
-                        {
-                            "name": "pstCount",
-                            "description": "Always 0: private state tokens are not counted.",
-                            "type": "integer"
-                        }
-                    ]
-                },
-                {
-                    "name": "importTlsSessions",
-                    "description": "Adds TLS sessions, as exportTlsSessions returned them, to this browser's TLS\nsession cache, so the next connection to each host resumes that session\ninstead of starting a full handshake. At most 1024 sessions per call, each\nsession at most 64 KiB once decoded. A call over either limit, or with an\ninvalid field, fails as a whole and imports nothing. A \"quic\" session must\nhave sessionUsage \"destination\". [Scrapfly extension]",
-                    "experimental": true,
-                    "parameters": [
-                        {
-                            "name": "sessions",
-                            "type": "array",
-                            "items": {
-                                "$ref": "TlsSession"
-                            }
-                        },
-                        {
-                            "name": "browserContextId",
-                            "description": "BrowserContext to import into. When omitted, the default one is used.",
-                            "optional": true,
-                            "$ref": "BrowserContextID"
-                        }
-                    ],
-                    "returns": [
-                        {
-                            "name": "importedCount",
-                            "description": "How many of the sessions sent were stored, so a caller may compare it\nagainst the number it sent: a session that does not deserialize, and\none dropped because the browser has emptied its cache under memory\npressure, are both missing from it.",
-                            "type": "integer"
-                        }
-                    ]
-                },
-                {
-                    "name": "exportTlsSessions",
-                    "description": "Serializes this browser's cached TLS sessions, one entry per cached session.\nPeeks rather than consumes: the sessions stay resumable here too.\n[Scrapfly extension]",
-                    "experimental": true,
-                    "parameters": [
-                        {
-                            "name": "host",
-                            "description": "Restrict to a single host. When omitted, the whole cache is returned.",
-                            "optional": true,
-                            "type": "string"
-                        },
-                        {
-                            "name": "browserContextId",
-                            "description": "BrowserContext to export from. When omitted, the default one is used.",
-                            "optional": true,
-                            "$ref": "BrowserContextID"
-                        },
-                        {
-                            "name": "includeQuic",
-                            "description": "Also export the sessions of HTTP/3 connections, with transport \"quic\".\nDefault false: only sessions of TLS over TCP are returned.",
-                            "optional": true,
-                            "type": "boolean"
-                        }
-                    ],
-                    "returns": [
-                        {
-                            "name": "sessions",
-                            "type": "array",
-                            "items": {
-                                "$ref": "TlsSession"
-                            }
-                        },
-                        {
-                            "name": "includesQuic",
-                            "description": "True when includeQuic was set and the HTTP/3 sessions are in the list.\nAbsent otherwise.",
-                            "optional": true,
-                            "type": "boolean"
                         }
                     ]
                 },
@@ -14681,24 +14488,6 @@
                             "description": "A textual representation of responseCode.\nIf absent, a standard phrase matching responseCode is used.",
                             "optional": true,
                             "type": "string"
-                        },
-                        {
-                            "name": "fromCache",
-                            "description": "Report the response as served from the browser cache: transferSize 0 and\ndeliveryType \"cache\" in PerformanceResourceTiming (a warm cache hit).",
-                            "optional": true,
-                            "type": "boolean"
-                        },
-                        {
-                            "name": "encodedBodySize",
-                            "description": "Original compressed body size in bytes to report as encodedBodySize.\nDistinct from the fulfilled (decoded) body, which drives decodedBodySize.",
-                            "optional": true,
-                            "type": "integer"
-                        },
-                        {
-                            "name": "alpnNegotiatedProtocol",
-                            "description": "ALPN protocol to report as nextHopProtocol (e.g. \"h2\", \"h3\", \"http/1.1\").\nWith fromCache and \"h2\" or \"h3\", the response has no status text.",
-                            "optional": true,
-                            "type": "string"
                         }
                     ]
                 },
@@ -14742,36 +14531,6 @@
                             "name": "interceptResponse",
                             "description": "If set, overrides response interception behavior for this request.",
                             "experimental": true,
-                            "optional": true,
-                            "type": "boolean"
-                        }
-                    ]
-                },
-                {
-                    "name": "continueRequestConditional",
-                    "description": "Continues the request unchanged as a conditional revalidation of a response\nthe client holds: the browser adds If-None-Match and If-Modified-Since as\nits own HTTP cache does when it revalidates. A 304 pauses at the response\nstage so the client answers it with its stored body; any other response is\ndelivered to the page without a pause unless interceptModifiedResponse is\nset. A missing or unusable validator is dropped and the request continued\nas is: the command never leaves the request paused. [Scrapfly extension]",
-                    "experimental": true,
-                    "parameters": [
-                        {
-                            "name": "requestId",
-                            "description": "An id the client received in requestPaused event.",
-                            "$ref": "RequestId"
-                        },
-                        {
-                            "name": "ifNoneMatch",
-                            "description": "Entity-tag of the stored response, sent as If-None-Match.",
-                            "optional": true,
-                            "type": "string"
-                        },
-                        {
-                            "name": "ifModifiedSince",
-                            "description": "Last-Modified of the stored response, sent as If-Modified-Since.",
-                            "optional": true,
-                            "type": "string"
-                        },
-                        {
-                            "name": "interceptModifiedResponse",
-                            "description": "Also pause a response other than 304 at the response stage.",
                             "optional": true,
                             "type": "boolean"
                         }
@@ -14966,27 +14725,6 @@
                             "experimental": true,
                             "optional": true,
                             "$ref": "RequestId"
-                        },
-                        {
-                            "name": "requestInitiatorOrigin",
-                            "description": "Serialized origin of whatever initiated this request, absent when there is\nnone or it is opaque (sandboxed frame, data: document).\n\nThis is the origin the browser derives the Origin header from, and it is\nnot otherwise observable here: requestPaused fires before the request\nheaders are final, so request.headers carries no Origin for a subresource.\nA client that needs it, such as a cache keying a Vary: Origin response,\nwould otherwise have to reconstruct it from the frame tree.",
-                            "experimental": true,
-                            "optional": true,
-                            "type": "string"
-                        },
-                        {
-                            "name": "requestMode",
-                            "description": "The request's fetch mode: \"cors\", \"no-cors\", \"same-origin\" or \"navigate\".\n\nWith requestInitiatorOrigin it tells whether the browser will\nattach an Origin header, which requestPaused cannot show: a GET carries\none in cors mode to another origin, and none in no-cors mode, the mode a\nplain <script>, <link> or <img> is fetched in. A cache keying a\nVary: Origin response has to store that no-Origin answer as its own\nvariant, and cannot tell it apart from a cors fetch without this.",
-                            "experimental": true,
-                            "optional": true,
-                            "type": "string"
-                        },
-                        {
-                            "name": "responseProtocol",
-                            "description": "The protocol of the response, named as Network.Response.protocol names it:\n\"h2\", \"h3\", \"http/1.1\". Only at the response stage.\n\nNetwork.responseReceived fires once the response is continued, and never\nfor a request with no networkId, so a client keeping a response it read\nhere cannot learn it anywhere else.",
-                            "experimental": true,
-                            "optional": true,
-                            "type": "string"
                         }
                     ]
                 },
@@ -20305,43 +20043,6 @@
                             "type": "boolean"
                         }
                     ]
-                },
-                {
-                    "id": "DnsEntry",
-                    "description": "A DNS resolution entry with IP type and address.",
-                    "experimental": true,
-                    "type": "object",
-                    "properties": [
-                        {
-                            "name": "type",
-                            "description": "\"ipv4\" or \"ipv6\"",
-                            "type": "string"
-                        },
-                        {
-                            "name": "ip",
-                            "description": "IP address",
-                            "type": "string"
-                        }
-                    ]
-                },
-                {
-                    "id": "ResolvedDNSHost",
-                    "description": "A hostname with its resolved DNS entries.",
-                    "experimental": true,
-                    "type": "object",
-                    "properties": [
-                        {
-                            "name": "hostname",
-                            "type": "string"
-                        },
-                        {
-                            "name": "entries",
-                            "type": "array",
-                            "items": {
-                                "$ref": "DnsEntry"
-                            }
-                        }
-                    ]
                 }
             ],
             "commands": [
@@ -21111,38 +20812,6 @@
                         {
                             "name": "resource",
                             "$ref": "LoadNetworkResourcePageResult"
-                        }
-                    ]
-                },
-                {
-                    "name": "setResolvedDNS",
-                    "description": "Sets pre-resolved DNS entries for a hostname.\nWhen the browser resolves that hostname, it uses these entries instead of a\nDNS lookup. The override applies to every browser context. Fails when an ip\nis not an IPv4 or IPv6 literal or does not match its type.\nCall with empty entries array to remove a hostname's override.",
-                    "experimental": true,
-                    "parameters": [
-                        {
-                            "name": "hostname",
-                            "type": "string"
-                        },
-                        {
-                            "name": "entries",
-                            "type": "array",
-                            "items": {
-                                "$ref": "DnsEntry"
-                            }
-                        }
-                    ]
-                },
-                {
-                    "name": "getResolvedDNS",
-                    "description": "Returns every hostname the browser has resolved since it started, with each\naddress it resolved to, and every hostname set with setResolvedDNS, with\nthe entries set for it in place of what it resolved to.",
-                    "experimental": true,
-                    "returns": [
-                        {
-                            "name": "entries",
-                            "type": "array",
-                            "items": {
-                                "$ref": "ResolvedDNSHost"
-                            }
                         }
                     ]
                 },
@@ -31369,154 +31038,6 @@
                             "$ref": "StorageBucketsDurability"
                         }
                     ]
-                },
-                {
-                    "id": "PrivateToken",
-                    "description": "A single private token with full data for import/export.",
-                    "experimental": true,
-                    "type": "object",
-                    "properties": [
-                        {
-                            "name": "body",
-                            "description": "Base64-encoded token body.",
-                            "type": "string"
-                        },
-                        {
-                            "name": "signingKey",
-                            "description": "Base64-encoded signing key.",
-                            "type": "string"
-                        },
-                        {
-                            "name": "creationTime",
-                            "description": "Creation time in seconds since Unix epoch.",
-                            "type": "number"
-                        }
-                    ]
-                },
-                {
-                    "id": "PrivateTokenIssuer",
-                    "description": "Tokens grouped by issuer origin.",
-                    "experimental": true,
-                    "type": "object",
-                    "properties": [
-                        {
-                            "name": "issuerOrigin",
-                            "type": "string"
-                        },
-                        {
-                            "name": "tokens",
-                            "type": "array",
-                            "items": {
-                                "$ref": "PrivateToken"
-                            }
-                        }
-                    ]
-                },
-                {
-                    "id": "PrivateTokenRedemptionRecord",
-                    "description": "A redemption record for an issuer/top-level pair.",
-                    "experimental": true,
-                    "type": "object",
-                    "properties": [
-                        {
-                            "name": "issuerOrigin",
-                            "type": "string"
-                        },
-                        {
-                            "name": "topLevelOrigin",
-                            "type": "string"
-                        },
-                        {
-                            "name": "body",
-                            "description": "Base64-encoded redemption record body.",
-                            "type": "string"
-                        },
-                        {
-                            "name": "tokenVerificationKey",
-                            "description": "Base64-encoded token verification key.",
-                            "type": "string"
-                        },
-                        {
-                            "name": "lifetime",
-                            "description": "Lifetime in seconds (0 if unset).",
-                            "type": "number"
-                        },
-                        {
-                            "name": "creationTime",
-                            "description": "Creation time as seconds since Unix epoch.",
-                            "type": "number"
-                        },
-                        {
-                            "name": "lastRedemptionTime",
-                            "description": "Last redemption time as seconds since Unix epoch.",
-                            "type": "number"
-                        }
-                    ]
-                },
-                {
-                    "id": "PrivateTokenAssociation",
-                    "description": "An issuer/top-level association.",
-                    "experimental": true,
-                    "type": "object",
-                    "properties": [
-                        {
-                            "name": "issuerOrigin",
-                            "type": "string"
-                        },
-                        {
-                            "name": "topLevelOrigin",
-                            "type": "string"
-                        }
-                    ]
-                },
-                {
-                    "id": "PrivateTokenVerificationKey",
-                    "description": "A verification key in a key commitment.",
-                    "experimental": true,
-                    "type": "object",
-                    "properties": [
-                        {
-                            "name": "body",
-                            "type": "string"
-                        },
-                        {
-                            "name": "expiry",
-                            "description": "Expiry time as seconds since Unix epoch.",
-                            "type": "number"
-                        }
-                    ]
-                },
-                {
-                    "id": "PrivateTokenKeyCommitment",
-                    "description": "Key commitment for an issuer.",
-                    "experimental": true,
-                    "type": "object",
-                    "properties": [
-                        {
-                            "name": "issuerOrigin",
-                            "type": "string"
-                        },
-                        {
-                            "name": "protocolVersion",
-                            "description": "Protocol version (e.g. \"TrustTokenV3Pmb\", \"TrustTokenV3Voprf\").",
-                            "type": "string"
-                        },
-                        {
-                            "name": "id",
-                            "type": "integer"
-                        },
-                        {
-                            "name": "batchSize",
-                            "type": "integer"
-                        },
-                        {
-                            "name": "keys",
-                            "type": "array",
-                            "items": {
-                                "$ref": "PrivateTokenVerificationKey"
-                            }
-                        }
-                    ]
                 }
             ],
             "commands": [
@@ -31873,90 +31394,6 @@
                         {
                             "name": "enable",
                             "type": "boolean"
-                        }
-                    ]
-                },
-                {
-                    "name": "exportPrivateTokens",
-                    "description": "Exports all private tokens with full data for cross-instance transfer.",
-                    "experimental": true,
-                    "returns": [
-                        {
-                            "name": "issuers",
-                            "type": "array",
-                            "items": {
-                                "$ref": "PrivateTokenIssuer"
-                            }
-                        },
-                        {
-                            "name": "redemptionRecords",
-                            "type": "array",
-                            "items": {
-                                "$ref": "PrivateTokenRedemptionRecord"
-                            }
-                        },
-                        {
-                            "name": "associations",
-                            "type": "array",
-                            "items": {
-                                "$ref": "PrivateTokenAssociation"
-                            }
-                        },
-                        {
-                            "name": "keyCommitments",
-                            "type": "array",
-                            "items": {
-                                "$ref": "PrivateTokenKeyCommitment"
-                            }
-                        }
-                    ]
-                },
-                {
-                    "name": "importPrivateTokens",
-                    "description": "Imports private tokens from another instance. Merges with existing state.",
-                    "experimental": true,
-                    "parameters": [
-                        {
-                            "name": "issuers",
-                            "type": "array",
-                            "items": {
-                                "$ref": "PrivateTokenIssuer"
-                            }
-                        },
-                        {
-                            "name": "redemptionRecords",
-                            "optional": true,
-                            "type": "array",
-                            "items": {
-                                "$ref": "PrivateTokenRedemptionRecord"
-                            }
-                        },
-                        {
-                            "name": "associations",
-                            "optional": true,
-                            "type": "array",
-                            "items": {
-                                "$ref": "PrivateTokenAssociation"
-                            }
-                        },
-                        {
-                            "name": "keyCommitments",
-                            "optional": true,
-                            "type": "array",
-                            "items": {
-                                "$ref": "PrivateTokenKeyCommitment"
-                            }
-                        }
-                    ],
-                    "returns": [
-                        {
-                            "name": "success",
-                            "type": "boolean"
-                        },
-                        {
-                            "name": "errorMessage",
-                            "optional": true,
-                            "type": "string"
                         }
                     ]
                 },
