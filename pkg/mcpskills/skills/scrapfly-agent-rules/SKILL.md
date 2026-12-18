@@ -39,7 +39,7 @@ and *in what order*, not how to call any single tool.
 
 2. **Prefer stateless tools.** `web_scrape` / `web_get_page` / `screenshot`
    are the right answer for plain "fetch / screenshot the content at this
-   URL" asks. They cost less and don't tie up a Cloud Browser session.
+   URL" asks. They are lighter and don't tie up a Cloud Browser session.
 
 3. **Browsers cost credits continuously.** Open a Cloud Browser only when the
    task requires interaction: clicking, form filling, multi-step navigation,

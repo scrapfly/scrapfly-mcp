@@ -250,7 +250,7 @@ func browserInteractionTools(provider *ScrapflyToolProvider) tools.HandledToolSe
 	tools.MustAddToolToToolset(ts, &mcp.Tool{
 		Name:        "take_screenshot",
 		Title:       "Take a screenshot",
-		Description: "Capture a PNG of the current cloud-browser page. Use when the user asks for a visual, or when the page's information (charts, diagrams, styled layout) isn't well-represented by the accessibility tree. For structural/text understanding, `take_snapshot` is cheaper and more actionable.",
+		Description: "Capture a PNG of the current cloud-browser page. Use when the user asks for a visual, or when the page's information (charts, diagrams, styled layout) isn't well-represented by the accessibility tree. For structural/text understanding, `take_snapshot` is lighter and more actionable.",
 		Annotations: &mcp.ToolAnnotations{Title: "Take a screenshot", DestructiveHint: &falseBool, ReadOnlyHint: true, OpenWorldHint: &trueBool},
 		Meta:        standardPermissionsMeta,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, _ DummyInput) (*mcp.CallToolResult, any, error) {
