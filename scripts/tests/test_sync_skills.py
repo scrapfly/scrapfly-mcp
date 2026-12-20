@@ -35,13 +35,18 @@ class SyncSkillsTest(unittest.TestCase):
         self.assertEqual((self.destination / "existing" / "SKILL.md").read_text(), "existing\n")
         self.assertEqual([path.name for path in self.destination.iterdir()], ["existing"])
 
-    def test_sync_copies_every_file_and_removes_stale_content(self):
+    def assert_no_temporary_catalogs(self) -> None:
+        self.assertEqual(list(self.root.glob(".embedded.backup-*")), [])
+        self.assertEqual(list(self.root.glob(".embedded.staging-*")), [])
+
+    def test_catalog_replacement(self) -> None:
         (self.destination / "stale").mkdir(parents=True)
         (self.destination / "stale" / "SKILL.md").write_text("stale\n")
 
         count = MODULE.sync_skills(self.source, self.destination)
 
         self.assertEqual(count, 2)
+        self.assert_no_temporary_catalogs()
         self.assertFalse((self.destination / "stale").exists())
         for path in self.source.rglob("*"):
             if path.is_file():
@@ -101,22 +106,60 @@ class SyncSkillsTest(unittest.TestCase):
         self.assertEqual((self.source / "alpha" / "SKILL.md").read_bytes(), before)
         self.assertFalse(destination.exists())
 
-    def test_failed_final_rename_restores_the_existing_catalog(self):
+    def test_catalog_rollback(self) -> None:
         self.create_existing_catalog()
         original_replace = Path.replace
         resolved_destination = self.destination.resolve()
 
-        def fail_staging_replace(source, target):
-            if source.name.startswith(".embedded.staging-") and target == resolved_destination:
-                raise OSError("injected rename failure")
+        def fail_staging_replace(source: Path, target: Path) -> Path:
+            if source.name.startswith(".embedded.staging-"):
+                if target == resolved_destination:
+                    raise error("injected rename failure")
             return original_replace(source, target)
 
-        with mock.patch.object(Path, "replace", fail_staging_replace):
-            with self.assertRaisesRegex(OSError, "injected rename failure"):
+        for error in (OSError, KeyboardInterrupt):
+            with self.subTest(error=error), mock.patch.object(Path, "replace", fail_staging_replace):
+                with self.assertRaisesRegex(error, "injected rename failure"):
+                    MODULE.sync_skills(self.source, self.destination)
+                self.assert_existing_catalog_untouched()
+                self.assert_no_temporary_catalogs()
+
+    def test_backup_permissions(self) -> None:
+        for mode in (0o555, 0o000):
+            with self.subTest(mode=mode):
+                self.create_existing_catalog()
+                (self.destination / "existing").chmod(mode)
+
                 MODULE.sync_skills(self.source, self.destination)
 
-        self.assert_existing_catalog_untouched()
-        self.assertEqual(list(self.root.glob(".embedded.backup-*")), [])
+                self.assertEqual((self.destination / "alpha" / "SKILL.md").read_text(), "alpha\n")
+                self.assert_no_temporary_catalogs()
+
+    def test_backup_cleanup_error(self) -> None:
+        self.create_existing_catalog()
+        with mock.patch.object(MODULE.shutil, "rmtree", side_effect=PermissionError("access denied")):
+            with self.assertRaisesRegex(RuntimeError, r"Installed .*embedded but could not remove backup .*\.embedded\.backup-.*access denied"):
+                MODULE.sync_skills(self.source, self.destination)
+        self.assertEqual((self.destination / "alpha" / "SKILL.md").read_text(), "alpha\n")
+
+    def test_rollback_failure(self) -> None:
+        self.create_existing_catalog()
+        original_replace = Path.replace
+        destination = self.destination.resolve()
+
+        def fail_install_and_restore(source: Path, target: Path) -> Path:
+            if target == destination:
+                if source.name == "catalog":
+                    raise OSError("restore failed")
+                raise OSError("destination unavailable")
+            return original_replace(source, target)
+
+        with mock.patch.object(Path, "replace", fail_install_and_restore):
+            with self.assertRaisesRegex(OSError, "restore failed"):
+                MODULE.sync_skills(self.source, self.destination)
+
+        backup, = self.root.glob(".embedded.backup-*/catalog/existing/SKILL.md")
+        self.assertEqual(backup.read_text(), "existing\n")
         self.assertEqual(list(self.root.glob(".embedded.staging-*")), [])
 
     def test_failed_sync_leaves_the_existing_catalog_untouched(self):

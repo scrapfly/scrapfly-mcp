@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import os
 import shutil
 import tempfile
 from pathlib import Path
@@ -32,7 +33,6 @@ def copy_catalog(source: Path, staging: Path) -> int:
 
 
 def replace_catalog(staging: Path, destination: Path) -> None:
-    backup_parent = None
     backup = None
     try:
         if destination.exists() or destination.is_symlink():
@@ -40,15 +40,31 @@ def replace_catalog(staging: Path, destination: Path) -> None:
             backup = backup_parent / "catalog"
             destination.replace(backup)
         staging.replace(destination)
-    except Exception:
-        if backup is not None and backup.exists():
-            backup.replace(destination)
+    except (Exception, KeyboardInterrupt):
+        if backup is not None:
+            if backup.exists():
+                if not destination.exists():
+                    backup.replace(destination)
+            if not backup.exists():
+                backup.parent.rmdir()
         raise
-    finally:
-        if staging.exists():
-            shutil.rmtree(staging)
-        if backup_parent is not None and backup is not None and not backup.exists():
-            shutil.rmtree(backup_parent)
+
+    if backup is None:
+        return
+
+    # Retry cleanup with writable backup directories after installation.
+    try:
+        try:
+            shutil.rmtree(backup.parent)
+        except PermissionError:
+            for directory, children, _ in os.walk(backup.parent):
+                for name in children:
+                    child = Path(directory) / name
+                    if not child.is_symlink():
+                        child.chmod(0o700)
+            shutil.rmtree(backup.parent)
+    except OSError as err:
+        raise RuntimeError(f"Installed {destination} but could not remove backup {backup.parent}: {err}") from err
 
 
 def sync_skills(source: Path, destination: Path) -> int:
