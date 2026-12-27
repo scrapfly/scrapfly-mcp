@@ -4,10 +4,10 @@ go 1.27.0
 
 require (
 	github.com/chromedp/cdproto v0.161.1
-	github.com/google/jsonschema-go v0.4.3
+	github.com/google/jsonschema-go v0.4.4
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674
 	github.com/modelcontextprotocol/go-sdk v1.8.0
-	github.com/scrapfly/go-scrapfly v1.11.0
+	github.com/scrapfly/go-scrapfly v1.12.1
 	gopkg.in/yaml.v3 v3.0.1
 )
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Built on go-scrapfly v1.12.1, up from v1.11.0.
+
+### Fixed
+
+- `web_scrape` with the method `HEAD` returns the redirect of the page instead of following it: its `status_code` is the
+  page's 3xx.
+
 ## 1.8.0
 
 ### Added

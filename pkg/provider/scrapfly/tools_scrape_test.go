@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -432,6 +433,44 @@ func TestWebScrapeSendsTheContentTypeTheCallerNames(t *testing.T) {
 	}
 	if transport.bodies[0] != `{"q":"x"}` {
 		t.Errorf("body sent = %q, want the caller's", transport.bodies[0])
+	}
+}
+
+// TestWebScrapeHeadRedirect: the redirect of the page is the result, and its address is not requested.
+func TestWebScrapeHeadRedirect(t *testing.T) {
+	var requests atomic.Int32
+	page := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { requests.Add(1) }))
+	defer page.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Location", page.URL)
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer api.Close()
+	client, err := scrapfly.NewWithHost("scp-test-key", api.URL, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := staticTools(NewScrapflyToolProvider(client, func(*ScrapflyToolProvider, context.Context) (*scrapfly.Client, error) {
+		return client, nil
+	}, log.New(io.Discard, "", 0)))
+
+	res, err := set["web_scrape"].Handler(context.Background(), &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{
+		Name:      "web_scrape",
+		Arguments: json.RawMessage(`{"url":"https://web-scraping.dev","method":"HEAD"}`),
+	}})
+
+	if err != nil || res.IsError {
+		t.Fatalf("result %+v, error %v", res, err)
+	}
+	answer, err := json.Marshal(res.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(answer), `"status_code":302`) {
+		t.Errorf("answer %s, want the page's 302", answer)
+	}
+	if requests.Load() != 0 {
+		t.Errorf("%d requests to the redirect, want none", requests.Load())
 	}
 }
 
