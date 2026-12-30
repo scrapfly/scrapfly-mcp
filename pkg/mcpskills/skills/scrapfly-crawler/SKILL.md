@@ -95,6 +95,8 @@ The retry limit counts earlier retries for the same URL across failure types. Th
 - `"crawler_cancelled"` - Crawl was manually cancelled
 - `"crawler_finished"` - Crawler ended successfully, a stop on a limit (`page_limit`, `max_duration_reached`, `max_api_credit`) included: `state.stop_reason` says why it stopped
 
+`crawler_finished`, `crawler_stopped` and `crawler_cancelled` are sent again when the endpoint does not answer with a 2xx within 30 seconds: up to 6 retries, none later than 48 hours after the event was created. Every try carries the same `X-Scrapfly-Webhook-Job-Id` header: use it to ignore an event you already received. Every other event is sent once.
+
 ## Examples
 
 ### Quick start: crawl and get results
