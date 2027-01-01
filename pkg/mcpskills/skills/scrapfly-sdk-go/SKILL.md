@@ -2,7 +2,7 @@
 name: scrapfly-sdk-go
 description: >-
   Web scraping from Go with the Scrapfly SDK
-  (`github.com/scrapfly/go-scrapfly`). Use when the user asks to scrape a URL,
+  (`github.com/scrapfly/go-scrapfly/v2`). Use when the user asks to scrape a URL,
   bypass anti-bot protection, render JavaScript, capture screenshots, or
   extract structured data from a Go program.
 ---
@@ -23,7 +23,7 @@ It ships a built-in `goquery` selector for parsing the response.
 ## Setup
 
 ```bash
-go get github.com/scrapfly/go-scrapfly
+go get github.com/scrapfly/go-scrapfly/v2
 export SCRAPFLY_API_KEY="your-api-key"
 ```
 
@@ -39,7 +39,7 @@ import (
     "log"
     "os"
 
-    "github.com/scrapfly/go-scrapfly"
+    "github.com/scrapfly/go-scrapfly/v2"
 )
 
 func main() {
